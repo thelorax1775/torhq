@@ -3,6 +3,7 @@ import { initDb } from "./db/index.js";
 import { runMigrations } from "./db/migrate.js";
 import { makeContext } from "./lib/context.js";
 import { buildApp } from "./app.js";
+import { startListening } from "./listen.js";
 import { Worker } from "./queue/queue.js";
 import { purgeExpiredSessions } from "./auth/session.js";
 import { getAdapter } from "./adapters/registry.js";
@@ -38,7 +39,7 @@ async function main(): Promise<void> {
   }, 30_000);
   books.unref?.();
 
-  await app.listen({ host: env.TORHQ_HOST, port: env.TORHQ_PORT });
+  await startListening(app, env.TORHQ_HOST, env.TORHQ_PORT);
 
   const shutdown = async (sig: string) => {
     app.log.info({ sig }, "shutting down");
