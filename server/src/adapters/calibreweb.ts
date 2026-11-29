@@ -42,6 +42,21 @@ export class CalibreWebAdapter implements ServiceAdapter {
 
 const decode = (s: string) => s
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
+  // Calibre-Web's OPDS feed escapes accented titles as numeric character
+  // references (decimal &#233; and hex &#xE9;), so decode those too.
+  // "&amp;" is still decoded last, so an escaped reference
+  // ("&amp;&#233;") keeps the literal text "&#233;".
+  .replace(/&#(x[0-9a-fA-F]+|[0-9]+);/g, (ref, code: string) => {
+    const cp = code[0] === "x" ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+    // Code points String.fromCodePoint rejects (out of range, NaN) stay as
+    // they were rather than throwing.
+    if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff) return ref;
+    try {
+      return String.fromCodePoint(cp);
+    } catch {
+      return ref;
+    }
+  })
   .replace(/&amp;/g, "&");
 
 /** Entry titles from an OPDS/Atom feed (the feed's own title is not inside an entry). */
