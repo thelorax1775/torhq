@@ -70,6 +70,16 @@ describe("ArrAdapter.queue", () => {
     expect(item!.status).toBe("unknown");
     expect(item!.statusMessages).toEqual([]);
   });
+
+  it("resolves to an empty list when the app answers with an empty body", async () => {
+    // httpJson returns undefined for an empty body; that must not mark the app
+    // unavailable, it just means nothing is downloading.
+    httpJson.mockResolvedValue(undefined);
+    await expect(new ArrAdapter("radarr", cfg).queue()).resolves.toEqual([]);
+
+    httpJson.mockResolvedValue(null);
+    await expect(new ArrAdapter("sonarr", cfg).queue()).resolves.toEqual([]);
+  });
 });
 
 describe("ArrAdapter.removeFromQueue", () => {

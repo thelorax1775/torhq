@@ -259,7 +259,7 @@ export class ArrAdapter implements ServiceAdapter {
       query: { page: 1, pageSize, ...QUEUE_PARAMS[this.kind] },
     });
     // Paged on current builds; a bare array on older ones.
-    const records = Array.isArray(res) ? res : res.records ?? [];
+    const records = Array.isArray(res) ? res : res?.records ?? [];
     return records.map((r) => this.normalizeQueueItem(r));
   }
 
