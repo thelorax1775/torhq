@@ -64,6 +64,13 @@ describe("TMDB adapter", () => {
     expect(normalizeTmdb({ id: 1 }, "movie", names)).toBeNull();
   });
 
+  it("treats a zero vote average as unrated", () => {
+    // TMDB reports 0 for a title nobody has voted on yet: that is "no rating", not "terrible".
+    expect(normalizeTmdb({ ...MOVIE_ROW, vote_average: 0 }, "movie", names)!.rating).toBeUndefined();
+    expect(normalizeTmdb({ ...TV_ROW, vote_average: 0 }, "tv", names)!.rating).toBeUndefined();
+    expect(normalizeTmdb(MOVIE_ROW, "movie", names)!.rating).toBe(8.2);
+  });
+
   it("sends a v3 key as api_key and a v4 token as a bearer header", async () => {
     httpJson.mockResolvedValue({});
     await new TmdbAdapter({ baseUrl: "https://api.themoviedb.org", secret: "abc123" }).health();
