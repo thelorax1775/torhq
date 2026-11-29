@@ -10,7 +10,7 @@ const SCRIPT = join(REPO, "scripts", "backup.sh");
 const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
-function setup(users: number, withEnv = true) {
+function setup(users: number, withEnv = true, pathPrefix = "") {
   const root = mkdtempSync(join(tmpdir(), "torhq-bk-"));
   dirs.push(root);
   mkdirSync(join(root, "data"));
@@ -23,8 +23,9 @@ function setup(users: number, withEnv = true) {
   const envFile = join(root, "torhq.env");
   if (withEnv) writeFileSync(envFile, "TORHQ_MASTER_KEY=dummy-not-a-real-key\n");
   const dest = join(root, "bk");
+  const PATH = pathPrefix ? `${pathPrefix}:${process.env.PATH}` : process.env.PATH;
   const r = spawnSync("bash", ["-c", 'umask 022; exec bash "$0" "$1"', SCRIPT, dest], {
-    env: { ...process.env, TORHQ_APP_DIR: REPO, TORHQ_DB: dbPath, TORHQ_ENV_FILE: envFile },
+    env: { ...process.env, PATH, TORHQ_APP_DIR: REPO, TORHQ_DB: dbPath, TORHQ_ENV_FILE: envFile },
     encoding: "utf8",
   });
   return { root, dest, r };
@@ -76,5 +77,57 @@ describe("scripts/backup.sh", () => {
     const { dest, r } = setup(1, false);
     expect(r.status).not.toBe(0);
     expect(list(dest)).toEqual([]);
+  });
+
+  it("keeps both backups when two runs land in the same second", () => {
+    // Pin the clock to one second so a collision is deterministic: whatever
+    // argument it is given, `date` answers 20260101-000000.
+    const root = mkdtempSync(join(tmpdir(), "torhq-bk-date-"));
+    dirs.push(root);
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "date"), "#!/bin/sh\necho 20260101-000000\n", { mode: 0o755 });
+
+    // setup() builds the fixture and runs the script once; discard that run's
+    // destination so the two runs below start from an empty directory.
+    const fixture = setup(1, true, bin);
+    const dest = fixture.dest;
+    rmSync(dest, { recursive: true, force: true });
+    mkdirSync(dest);
+    const env: Record<string, string> = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      TORHQ_APP_DIR: REPO,
+      TORHQ_DB: join(fixture.root, "data", "torhq.db"),
+      TORHQ_ENV_FILE: join(fixture.root, "torhq.env"),
+    };
+    const run = () =>
+      spawnSync("bash", ["-c", 'umask 022; exec bash "$0" "$1"', SCRIPT, dest], { env, encoding: "utf8" });
+    const r1 = run();
+    const r2 = run();
+    expect(r1.status, r1.stderr).toBe(0);
+    expect(r2.status, r2.stderr).toBe(0);
+    expect(list(dest).sort()).toEqual([
+      "torhq-20260101-000000-2.tar.gz",
+      "torhq-20260101-000000.tar.gz",
+    ]);
+    expect(r1.stdout).toContain("torhq-20260101-000000.tar.gz");
+    expect(r2.stdout).toContain("torhq-20260101-000000-2.tar.gz");
+
+    // Both archives are usable, each with its own db/env pair, so neither was
+    // silently overwritten by the other run's tarball.
+    const archives = ["torhq-20260101-000000.tar.gz", "torhq-20260101-000000-2.tar.gz"];
+    const stamps = ["torhq-20260101-000000", "torhq-20260101-000000-2"];
+    for (const [i, stamp] of stamps.entries()) {
+      const out = join(root, `out${i}`);
+      mkdirSync(out);
+      const t = spawnSync("tar", ["-xzf", join(dest, archives[i]), "-C", out], { encoding: "utf8" });
+      expect(t.status, t.stderr).toBe(0);
+      expect(list(out).sort()).toEqual([`${stamp}.db`, `${stamp}.env`]);
+      const db = new Database(join(out, `${stamp}.db`), { readonly: true });
+      const row = db.prepare("select count(*) c from users").get() as { c: number };
+      db.close();
+      expect(row.c).toBe(1);
+    }
   });
 });
