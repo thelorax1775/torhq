@@ -11,6 +11,16 @@ ENV_FILE="${TORHQ_ENV_FILE:-/etc/torhq/torhq.env}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "${DEST}"
 
+# One-second resolution means two runs in the same second (the update worker and
+# cron both call this script) would pick the same names and the second run's
+# tarball would silently replace the first. Keep the plain name when it is free
+# and otherwise suffix -2, -3, ... so every run keeps its own archive.
+SUFFIX=1
+while [ -e "${DEST}/torhq-${STAMP}.tar.gz" ]; do
+  SUFFIX=$((SUFFIX + 1))
+  STAMP="${STAMP}-${SUFFIX}"
+done
+
 # A run leaves only the finished tarball: on any exit remove the loose copies, the
 # SQLite -shm/-wal sidecars the verification step creates, and a half-written tarball.
 DONE=0
