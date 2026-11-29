@@ -82,6 +82,14 @@ describe("Calibre-Web OPDS", () => {
     const xml = `<feed><title>Search</title><entry><title>Dune &amp; Co</title></entry><entry><title>Emma</title></entry></feed>`;
     expect(parseOpdsTitles(xml)).toEqual(["Dune & Co", "Emma"]);
   });
+
+  it("decodes numeric character references (decimal and hex), and keeps an escaped amp literal", () => {
+    const first = (text: string) => parseOpdsTitles(`<feed><entry><title>${text}</title></entry></feed>`)[0];
+    expect(first("Caf&#233;")).toBe("Café");
+    expect(first("Caf&#xE9;")).toBe("Café");
+    expect(first("A &amp;#233; B")).toBe("A &#233; B");
+    expect(first("Bad &#9999999999; ref")).toBe("Bad &#9999999999; ref");
+  });
 });
 
 describe("hub: book status from the libraries", () => {
