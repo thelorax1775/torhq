@@ -1045,6 +1045,12 @@ TorHQ binds to loopback. Terminate TLS with nginx
 `ReadWritePaths` list. **`ReadWritePaths` must include every media path you want
 intake to write to** — keep it consistent with `TORHQ_APPROVED_ROOTS`.
 
+The unit also allows `AF_NETLINK` so Node can list network interfaces when listening on
+`0.0.0.0`. Installs made before this keep their old unit (upgrades never rewrite it) and
+still work: TorHQ logs one warning and carries on. To refresh it by hand:
+`cp /srv/torhq/app/deploy/torhq.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart torhq`
+(re-apply any `ReadWritePaths` edits first).
+
 ### Updating
 
 **From the UI (admins only):** Settings → *Updates* shows the running commit and the
