@@ -383,7 +383,7 @@ only member requests that wait for the admin are books and audiobooks in
 
 ## 4. SPA — `web/`
 
-React 18 + Vite + `react-router-dom` v6 (already in `web/package.json` and the
+React 18 + Vite + `react-router-dom` v7 (already in `web/package.json` and the
 lockfile — **do not add other dependencies**). Single origin, session cookie,
 CSRF header via the existing `web/src/lib/api.ts` helper.
 
