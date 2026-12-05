@@ -42,11 +42,27 @@ export interface QbTorrent {
   tags: string[];
 }
 
+/** Timeouts for qBittorrent's own requests (undici otherwise waits 300 s). */
+export interface QbittorrentTimeouts {
+  /** Timeout for the login POST. */
+  loginTimeoutMs?: number;
+  /** Timeout for an authed form POST. */
+  postTimeoutMs?: number;
+}
+
+const DEFAULT_LOGIN_TIMEOUT_MS = 8_000;
+const DEFAULT_POST_TIMEOUT_MS = 8_000;
+
 export class QbittorrentAdapter implements ServiceAdapter {
   readonly kind = "qbittorrent";
   readonly status = "functional" as const;
   private cookie: string | null = null;
-  constructor(private cfg: AdapterConfig) {}
+  private readonly loginTimeoutMs: number;
+  private readonly postTimeoutMs: number;
+  constructor(private cfg: AdapterConfig, timeouts: QbittorrentTimeouts = {}) {
+    this.loginTimeoutMs = timeouts.loginTimeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS;
+    this.postTimeoutMs = timeouts.postTimeoutMs ?? DEFAULT_POST_TIMEOUT_MS;
+  }
 
   private creds() {
     const [username, ...rest] = this.cfg.secret.split(":");
@@ -60,7 +76,9 @@ export class QbittorrentAdapter implements ServiceAdapter {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", referer: this.cfg.baseUrl },
       body: new URLSearchParams({ username, password }).toString(),
-    });
+      headersTimeout: this.loginTimeoutMs,
+      bodyTimeout: this.loginTimeoutMs,
+    }).catch((e) => { throw timeoutError("qBittorrent login", e); });
     const setCookie = res.headers["set-cookie"];
     const raw = Array.isArray(setCookie) ? setCookie[0] : setCookie;
     if (!raw) throw new Error("qBittorrent login failed (no SID cookie)");
@@ -216,7 +234,9 @@ export class QbittorrentAdapter implements ServiceAdapter {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", cookie: this.cookie!, referer: this.cfg.baseUrl },
       body: new URLSearchParams(fields).toString(),
-    });
+      headersTimeout: this.postTimeoutMs,
+      bodyTimeout: this.postTimeoutMs,
+    }).catch((e) => { throw timeoutError(`qBittorrent POST ${path}`, e); });
     let res = await send();
     if (res.statusCode === 403) { // SID expired — re-login once and retry.
       this.cookie = null;
@@ -234,4 +254,15 @@ export class QbittorrentAdapter implements ServiceAdapter {
 /** qBittorrent takes a batch of torrents as a `|`-separated hash list. */
 function hashList(hashes: string[]): string {
   return hashes.join("|");
+}
+
+/**
+ * Undici reports a headers/body timeout as `HeadersTimeoutError` /
+ * `BodyTimeoutError`. Say plainly that the request timed out so a wedged
+ * qBittorrent is obvious in the Services UI and the logs.
+ */
+function timeoutError(what: string, e: unknown): Error {
+  const message = e instanceof Error ? e.message : String(e);
+  if (/timeout/i.test(message)) return new Error(`${what} timed out`);
+  return e instanceof Error ? e : new Error(String(e));
 }
