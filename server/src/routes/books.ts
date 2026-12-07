@@ -7,6 +7,7 @@ import { logActivity } from "../lib/activity.js";
 import {
   BOOKS_QB_CATEGORY, BOOK_CATEGORIES, bestBookRelease, bookQuery, detectFormat, rankBookReleases,
 } from "../lib/books.js";
+import { GAMES_QB_CATEGORY, GAME_CATEGORIES, bestGameRelease, gameQuery, rankGameReleases } from "../lib/games.js";
 import {
   AUDIOBOOKS_QB_CATEGORY, AUDIOBOOK_CATEGORIES, bestAudiobookRelease, detectAudioFormat, rankAudiobookReleases,
 } from "../lib/audiobooks.js";
@@ -29,7 +30,7 @@ import type { AppContext } from "../lib/context.js";
 const RequestBody = z.object({
   title: z.string().trim().min(1).max(256),
   author: z.string().trim().max(256).optional(),
-  externalId: z.string().trim().regex(/^OL\d+W$/).optional(),
+  externalId: z.string().trim().regex(/^(OL\d+W|\d{1,12})$/).optional(),
 });
 
 const IdParam = z.object({ id: z.string().uuid() });
@@ -68,7 +69,7 @@ function publicView(w: WantedItem, isAdmin: boolean) {
 
 /** What differs between the ebook flow and the audiobook flow; everything else is shared. */
 interface Flow {
-  kind: "book" | "audiobook";
+  kind: "book" | "audiobook" | "game";
   base: string;
   noun: string;
   category: string;
@@ -92,7 +93,15 @@ const AUDIOBOOK_FLOW: Flow = {
   libraryHint: "No audiobooks library: add one on the Libraries page (kind audiobooks, target Audiobookshelf).",
 };
 
-const FLOWS: Record<string, Flow> = { book: BOOK_FLOW, audiobook: AUDIOBOOK_FLOW };
+const GAME_FLOW: Flow = {
+  kind: "game", base: "/api/games", noun: "game", category: GAMES_QB_CATEGORY, categories: GAME_CATEGORIES,
+  query: (title) => gameQuery(title), rank: rankGameReleases, best: bestGameRelease, format: () => null,
+  // Games have no library to import into: the download stays in `torhq-games`.
+  library: () => ({ key: "torhq-games", label: "torhq-games downloads", importMode: "none" }),
+  libraryHint: "",
+};
+
+const FLOWS: Record<string, Flow> = { book: BOOK_FLOW, audiobook: AUDIOBOOK_FLOW, game: GAME_FLOW };
 
 /** A release a flow can hand to qBittorrent: a magnet, or Prowlarr's download proxy URL. */
 interface Sendable { title: string; indexerId: number; magnet?: string; downloadUrl?: string }
@@ -118,6 +127,7 @@ async function sendToQb(flow: Flow, id: string, p: ProwlarrAdapter, qb: Qbittorr
 export function bookRoutes(app: FastifyInstance, ctx: AppContext): void {
   flowRoutes(app, ctx, BOOK_FLOW);
   flowRoutes(app, ctx, AUDIOBOOK_FLOW);
+  flowRoutes(app, ctx, GAME_FLOW);
   pendingRoutes(app, ctx);
 }
 
@@ -170,14 +180,14 @@ function pendingRoutes(app: FastifyInstance, ctx: AppContext): void {
       return reply.code(502).send({ error: (e as Error).message });
     }
     if (!best) {
-      return reply.code(409).send({ error: `No ${flow.noun} release matches the title and has seeders. Choose one by hand on the ${flow.noun === "book" ? "Books" : "Audiobooks"} page, or decline.` });
+      return reply.code(409).send({ error: `No ${flow.noun} release matches the title and has seeders. Choose one by hand ${flow.kind === "game" ? "with Search indexers" : `on the ${flow.noun === "book" ? "Books" : "Audiobooks"} page`}, or decline.` });
     }
     try {
       await sendToQb(flow, id, p, qb, { title: best.title, indexerId: best.indexerId, magnet: best.magnetUrl, downloadUrl: best.downloadUrl });
     } catch (e) {
       return reply.code(e instanceof WantedError ? e.statusCode : 502).send({ error: (e as Error).message });
     }
-    logActivity({ kind: "info", service: flow.kind === "audiobook" ? "audiobooks" : "books", message: `Request for "${w.title}" (${w.requestedBy}) approved by ${req.session!.username}`, data: { wantedId: id } });
+    logActivity({ kind: "info", service: flow.kind === "audiobook" ? "audiobooks" : flow.kind === "game" ? "games" : "books", message: `Request for "${w.title}" (${w.requestedBy}) approved by ${req.session!.username}`, data: { wantedId: id } });
     return { ok: true, release: best.title, item: publicView(getWanted(id)!, true) };
   });
 
