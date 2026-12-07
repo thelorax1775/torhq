@@ -428,7 +428,8 @@ export function buildFeed(input: FeedInput, viewer: Viewer): FeedItem[] {
 
 function wantedItem(w: FeedWanted, id: string, torrents: Map<string, QbTorrent>): FeedItem {
   const audio = w.kind === "audiobook";
-  const page = audio ? "/audiobooks" : "/books";
+  const game = w.kind === "game";
+  const page = game ? "/search" : audio ? "/audiobooks" : "/books";
   const torrent = w.torrentHash ? torrents.get(w.torrentHash.toLowerCase()) : undefined;
   const r: { stage: FeedStage; status: FeedStatus; progress: number; stall?: Stall } = (() => {
     switch (w.status) {
@@ -441,14 +442,14 @@ function wantedItem(w: FeedWanted, id: string, torrents: Map<string, QbTorrent>)
       case "imported": return { stage: "available", status: "done", progress: 100 };
       case "failed": return { stage: "downloading", status: "stalled", progress: 0, stall: {
         reason: "The download or import failed.",
-        fix: `Open ${audio ? "Audiobooks" : "Books"} to see what went wrong, then request it again or pick another release.`,
+        fix: game ? "Open Search indexers and grab another release." : `Open ${audio ? "Audiobooks" : "Books"} to see what went wrong, then request it again or pick another release.`,
         detail: w.error ?? undefined,
       } };
       default: return { stage: "requested", status: "active", progress: 0 };
     }
   })();
   return {
-    id, kind: audio ? "audiobook" : "book", title: w.title, subtitle: w.author ?? undefined, artwork: null,
+    id, kind: game ? "game" : audio ? "audiobook" : "book", title: w.title, subtitle: w.author ?? undefined, artwork: null,
     stage: r.stage, status: r.status, progress: r.progress, etaSeconds: null,
     startedAt: w.createdAt, requestedBy: w.requestedBy, source: "job", stall: r.stall, href: page,
   };

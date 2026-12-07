@@ -54,7 +54,10 @@ function norm(s: string): string {
 
 export function tagFor(id: string): string { return `torhq-wanted-${id}`; }
 
-export type WantedKind = "book" | "audiobook";
+export type WantedKind = "book" | "audiobook" | "game";
+
+const SERVICE_OF: Record<WantedKind, string> = { book: "books", audiobook: "audiobooks", game: "games" };
+const NOUN_OF: Record<WantedKind, string> = { book: "Book", audiobook: "Audiobook", game: "Game" };
 
 export function createWanted(input: {
   kind?: WantedKind; title: string; author?: string | null; externalId?: string | null; requestedBy: string;
@@ -71,7 +74,7 @@ export function createWanted(input: {
     id, kind, title: input.title, author: input.author ?? null,
     externalId: input.externalId ?? null, requestedBy: input.requestedBy,
   }).run();
-  logActivity({ kind: "requested", service: kind === "audiobook" ? "audiobooks" : "books", message: `${kind === "audiobook" ? "Audiobook" : "Book"} requested: ${input.title}${input.author ? ` by ${input.author}` : ""} (${input.requestedBy})`, data: { wantedId: id } });
+  logActivity({ kind: "requested", service: SERVICE_OF[kind], message: `${NOUN_OF[kind]} requested: ${input.title}${input.author ? ` by ${input.author}` : ""} (${input.requestedBy})`, data: { wantedId: id } });
   return { item: getWanted(id)!, existing: false };
 }
 
@@ -108,7 +111,9 @@ export function markGrabbed(id: string, g: { releaseTitle: string; releaseFormat
 
 export function declineWanted(id: string, by: string): void {
   patch(id, { status: "declined" });
-  logActivity({ kind: "info", service: "books", message: `Book request declined (${by})`, data: { wantedId: id } });
+  const w = getWanted(id);
+  const kind = (w?.kind ?? "book") as WantedKind;
+  logActivity({ kind: "info", service: SERVICE_OF[kind], message: `${NOUN_OF[kind]} request declined (${by})`, data: { wantedId: id } });
 }
 
 /** The books destination: the first library aimed at Kavita whose kind is `books`. */
@@ -200,6 +205,13 @@ export async function reconcileWanted(deps: WantedDeps): Promise<{ ready: number
     if (!w.torrentHash) patch(w.id, { torrentHash: t.hash });
     if (!isDone(t)) continue;
 
+    if (w.kind === "game") {
+      // Games have no library and no intake: a finished download stays in `torhq-games`, and that is "available".
+      patch(w.id, { status: "imported", error: null });
+      logActivity({ kind: "imported", service: "games", message: `Game downloaded: ${w.title}`, data: { wantedId: w.id } });
+      out.imported++;
+      continue;
+    }
     const lib = libraryFor(w);
     if (!lib) {
       patch(w.id, { error: w.kind === "audiobook"

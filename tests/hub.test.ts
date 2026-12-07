@@ -48,6 +48,7 @@ function deps(over: Partial<HubDeps> = {}): HubDeps {
       details: async () => ({ kind: "game", id: "3498", title: "GTA V", genres: ["Action"], overview: "Long text" }) as any,
     }),
     prowlarrConfigured: () => true,
+    games: { ready: () => true, wanted: () => undefined },
     openLibrary: {
       search: async () => [{ id: "OL1W", title: "Dune", year: 1965, author: "Frank Herbert" }],
       work: async (id) => (id === "OL1W" ? { id, title: "Dune", overview: "Spice." } : null),

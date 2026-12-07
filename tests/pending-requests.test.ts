@@ -147,3 +147,22 @@ describe("pending member requests", () => {
     expect(added).toEqual([]);
   });
 });
+
+describe("games", () => {
+  it("a game request waits, then approve grabs the best game release into torhq-games", async () => {
+    releases = [
+      rel({ guid: "g1", title: "Hades II", seeders: 3, magnetUrl: MAGNET("d"), categories: [{ id: 4050, name: "PC/Games" }] }),
+      rel({ guid: "g2", title: "Totally Other Game", seeders: 900, magnetUrl: MAGNET("e") }),
+    ];
+    const r = await post("/api/games/request", memberCookie, memberCsrf, { title: "Hades II", externalId: "123456" });
+    expect(r.statusCode).toBe(200);
+    const id = r.json().item.id as string;
+    const list = await app.inject({ method: "GET", url: "/api/requests/pending", headers: h(adminCookie) });
+    expect((list.json().items as any[]).map((i) => i.kind)).toEqual(["game"]);
+    const a = await post(`/api/requests/pending/${id}/approve`, adminCookie, adminCsrf);
+    expect(a.statusCode).toBe(200);
+    expect(a.json().release).toBe("Hades II");
+    expect(added).toEqual([{ url: MAGNET("d"), category: "torhq-games", tags: [tagFor(id)] }]);
+    expect(getWanted(id)!.status).toBe("grabbed");
+  });
+});

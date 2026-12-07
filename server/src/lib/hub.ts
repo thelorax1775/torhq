@@ -92,6 +92,11 @@ export interface HubDeps {
     libraryTitles(q: string): Promise<string[] | null>;
     wanted(externalId: string): { status: WantedStatus } | undefined;
   };
+  /** Games: no library to ask; TorHQ's own request record and whether a grab can run. */
+  games?: {
+    ready(): boolean;
+    wanted(externalId: string): { status: WantedStatus } | undefined;
+  };
   /** Saved placement defaults for an *arr (from its service config). */
   savedDefaults(service: "radarr" | "sonarr" | "lidarr"): { rootFolderPath?: string; qualityProfileId?: number; metadataProfileId?: number };
   /** Per-source budget; a source that exceeds it degrades instead of stalling the request. */
@@ -172,6 +177,15 @@ function fromCatalogue(kind: "movie" | "tv" | "game", item: CatalogueItem, owner
   };
 }
 
+/** A game: ready when Prowlarr and qBittorrent can grab it, and badged from TorHQ's own request record. */
+function fromGame(deps: HubDeps, item: CatalogueItem): HubResult {
+  const base = fromCatalogue("game", item, deps.games ? deps.games.ready() : false);
+  const w = deps.games?.wanted(item.id);
+  if (!w) return base;
+  const status = WANTED_STATUS[w.status];
+  return { ...base, status, actionable: actionableFor(status, true) };
+}
+
 /** Case/punctuation/article-insensitive form, for "is this the same book". */
 function normTitle(s: string): string {
   return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ")
@@ -244,7 +258,7 @@ async function searchKind(deps: HubDeps, kind: HubKind, q: string): Promise<HubR
     case "game": {
       const r = deps.rawg();
       if (!r) throw new SourceUnavailable("RAWG is not configured. Add an API key under Services.");
-      return (await r.search(q)).items.map((i) => fromCatalogue("game", i, deps.prowlarrConfigured()));
+      return (await r.search(q)).items.map((i) => fromGame(deps, i));
     }
     case "book": {
       const [works, ctx] = await Promise.all([deps.openLibrary.search(q), bookContext(deps, q)]);
@@ -337,7 +351,7 @@ export async function hubItem(deps: HubDeps, kind: HubKind, id: string, isAdmin:
     if (!r) throw new HubItemError("RAWG is not configured", 409);
     if (!/^\d{1,12}$/.test(id)) throw new HubItemError(`not a game id: ${id}`, 400);
     const d = await run(r.details(id));
-    const base = fromCatalogue("game", d, deps.prowlarrConfigured());
+    const base = fromGame(deps, d);
     return {
       ...base, overview: d.overview, backdrop: d.backdrop, genres: d.genres,
       addOptions: { service: "prowlarr", monitored: false, searchNow: false, basis: "none" },

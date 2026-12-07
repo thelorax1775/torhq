@@ -84,8 +84,8 @@ function blockedReason(r: HubResult): string | null {
   if (r.kind === "book" && !r.actionable) {
     return "Adding books isn't set up yet: it needs Prowlarr and qBittorrent under Services.";
   }
-  if (r.kind === "game") {
-    return "Adding games from here isn't set up yet. An admin can still grab one with Search indexers, linked at the bottom of Search results.";
+  if (r.kind === "game" && !r.actionable) {
+    return "Adding games isn't set up yet: it needs Prowlarr and qBittorrent under Services.";
   }
   if (!r.actionable) {
     if (r.kind === "tv") return "This show has no TVDB id, so Sonarr can't add it.";
@@ -343,6 +343,15 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
       });
       return;
     }
+    if (result.kind === "game") {
+      const req = await apiSend<{ item: { id: string } }>("/api/games/request", "POST", {
+        title: result.title,
+        externalId: /^\d{1,12}$/.test(result.id) ? result.id : undefined,
+      });
+      // An admin's own add needs no second OK: grab the best release now.
+      if (isAdmin) await apiSend(`/api/requests/pending/${req.item.id}/approve`, "POST");
+      return;
+    }
     const term = lookupTerm(result);
     if (isAdmin) {
       const prepared = await apiSend<{ id: number; service: "radarr" | "sonarr" | "lidarr" }>("/api/acquire/prepare", "POST", {
@@ -372,6 +381,12 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
     if (r.ok && isBook) {
       onAdded(result, "requested", isAdmin ? `Requested "${result.title}".` : `Requested "${result.title}". An admin will pick a release.`);
       if (isAdmin) navigate(booksPage); // the release picker lives there
+      return;
+    }
+    if (r.ok && result.kind === "game") {
+      onAdded(result, isAdmin ? "downloading" : "requested", isAdmin
+        ? `Added "${result.title}". It is downloading.`
+        : `Requested "${result.title}". An admin will pick a release.`);
       return;
     }
     if (r.ok) {

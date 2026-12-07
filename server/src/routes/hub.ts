@@ -68,6 +68,13 @@ function realDeps(ctx: AppContext): HubDeps {
         return w ? { status: w.status as never } : undefined;
       },
     },
+    games: {
+      ready: () => getAdapter("prowlarr", ctx.masterKey) !== null && getAdapter("qbittorrent", ctx.masterKey) !== null,
+      wanted: (id) => {
+        const w = wantedByExternalId(id, "game");
+        return w ? { status: w.status as never } : undefined;
+      },
+    },
     audiobooks: {
       ready: () => getAdapter("prowlarr", ctx.masterKey) !== null && getAdapter("qbittorrent", ctx.masterKey) !== null,
       // null means Audiobookshelf is not configured, so nothing can say whether we hold it.

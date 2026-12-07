@@ -71,7 +71,7 @@ export function Stepper({ stage, status }: { stage: Stage; status: ActivityItem[
 }
 
 export interface PendingRequest {
-  id: string; kind: "book" | "audiobook"; title: string; author: string | null; requestedBy: string; createdAt: number;
+  id: string; kind: "book" | "audiobook" | "game"; title: string; author: string | null; requestedBy: string; createdAt: number;
 }
 
 function Row({ item, isAdmin, focused }: { item: ActivityItem; isAdmin: boolean; focused?: boolean }) {
@@ -217,6 +217,7 @@ function List({ data, filter, setFilter, isAdmin, pending, focus }: {
 
 const PENDING_KIND: Record<PendingRequest["kind"], { label: string; page: string }> = {
   book: { label: "Book", page: "/books" }, audiobook: { label: "Audiobook", page: "/audiobooks" },
+  game: { label: "Game", page: "/search" },
 };
 
 /**
@@ -250,7 +251,7 @@ function Requests({ items }: { items: PendingRequest[] | null }) {
         {notes.map(([id, msg]) => <Alert key={id} tone="ok">{msg}</Alert>)}
         <EmptyState
           icon="star" title="No requests waiting"
-          message="When a friend asks for a book or an audiobook it waits here for your OK. Movies, TV and music go straight to Radarr, Sonarr and Lidarr, which start looking by themselves."
+          message="When a friend asks for a book, an audiobook or a game it waits here for your OK. Movies, TV and music go straight to Radarr, Sonarr and Lidarr, which start looking by themselves."
         />
       </>
     );
@@ -261,7 +262,7 @@ function Requests({ items }: { items: PendingRequest[] | null }) {
       <ul className="activity-list" aria-label="Requests waiting for you">
         {items.map((r) => (
           <li key={r.id} className="activity-row" data-id={r.id}>
-            <div className="activity-art activity-art-empty" aria-hidden="true"><Icon name={r.kind === "audiobook" ? "play" : "book"} size={18} /></div>
+            <div className="activity-art activity-art-empty" aria-hidden="true"><Icon name={r.kind === "audiobook" ? "play" : r.kind === "game" ? "download" : "book"} size={18} /></div>
             <div className="activity-main">
               <div className="activity-head">
                 <h3 className="activity-title">{r.title}</h3>
