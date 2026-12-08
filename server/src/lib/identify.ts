@@ -110,8 +110,8 @@ function lookupTerm(title: string, year?: number): string {
 const SOFTWARE_MARKERS =
   /(^|[^a-z0-9])(amd64|x86[_-]?64|i[36]86|aarch64|winx64|keygen)([^a-z0-9]|$)/i;
 
-/** Installer/package file extensions; these follow a filename, so no leading boundary. */
-const SOFTWARE_EXTENSIONS = /\.(exe|msi|apk|deb|rpm|dmg)([^a-z0-9]|$)/i;
+/** Installer/package file extensions; only when they end the name (dotted titles like Sweet.Deb.2019 are not files). */
+const SOFTWARE_EXTENSIONS = /\.(exe|msi|apk|deb|rpm|dmg)$/i;
 
 /**
  * Ordinary English words that are also software markers. Alone they are weak
@@ -126,7 +126,7 @@ const VIDEO_TAGS =
 
 /** Does this look like software rather than something an *arr should own? */
 export function looksLikeSoftware(release: string): boolean {
-  if (SOFTWARE_MARKERS.test(release) || SOFTWARE_EXTENSIONS.test(release)) return true;
+  if (SOFTWARE_MARKERS.test(release) || SOFTWARE_EXTENSIONS.test(release.trim())) return true;
   if (!AMBIGUOUS_MARKERS.test(release)) return false;
   // setup/installer/lts only count when nothing says this is a video release.
   return !(RELEASE_YEAR.test(release) && VIDEO_TAGS.test(release));

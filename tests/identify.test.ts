@@ -295,11 +295,18 @@ describe("looksLikeSoftware — the case string similarity cannot settle", () =>
     expect(looksLikeSoftware("LTS.2015.2160p.WEBRip.HEVC-GRP")).toBe(false);
   });
 
+  it("does not read a dotted title word as a file extension", () => {
+    expect(looksLikeSoftware("Sweet.Deb.2019.1080p.WEB-DL.x264-GRP")).toBe(false);
+    expect(looksLikeSoftware("Dear.Deb.S01E01.1080p.WEB-DL")).toBe(false);
+    expect(looksLikeSoftware("The.Msi.Story.2020.720p")).toBe(false);
+  });
+
   it("still flags real installers, including ones with a year", () => {
     expect(looksLikeSoftware("Acme.Suite.setup")).toBe(true);
     expect(looksLikeSoftware("Acme.Installer.2026.v3.1")).toBe(true);
     expect(looksLikeSoftware("Ubuntu.24.04.LTS.desktop")).toBe(true);
     expect(looksLikeSoftware("Acme.2026.1080p.setup.exe")).toBe(true);
+    expect(looksLikeSoftware("Acme.Tool.v2.exe")).toBe(true);
   });
 
   it("skips the *arr parsers entirely for software", async () => {
