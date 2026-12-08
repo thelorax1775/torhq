@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseNetworkMounts } from "../server/src/lib/mounts.js";
+import { parseNetworkMounts, listNetworkMounts } from "../server/src/lib/mounts.js";
 
 // Representative /proc/self/mountinfo: a mix of local and network filesystems.
 const MOUNTINFO = [
@@ -36,5 +36,39 @@ describe("parseNetworkMounts", () => {
 
   it("ignores malformed lines without a separator", () => {
     expect(parseNetworkMounts("garbage line with no dash sep\n")).toEqual([]);
+  });
+});
+
+describe("parseNetworkMounts edge cases", () => {
+  it("de-duplicates repeated mountpoints, keeping the first", () => {
+    const m = parseNetworkMounts([
+      "1 0 0:1 / /mnt/a rw - nfs4 host:/one rw",
+      "2 0 0:2 / /mnt/a rw - cifs //host/two rw",
+    ].join("\n"));
+    expect(m).toEqual([{ target: "/mnt/a", source: "host:/one", fstype: "nfs4" }]);
+  });
+
+  it("recognises every network fstype and decodes tab/newline/backslash escapes", () => {
+    const m = parseNetworkMounts([
+      "1 0 0:1 / /a rw - smb3 //h/s rw",
+      "2 0 0:2 / /b rw - smbfs //h/t rw",
+      "3 0 0:3 / /c\\011d\\134e rw - nfs h:/x rw",
+    ].join("\n"));
+    expect(m.map((x) => x.fstype)).toEqual(["smb3", "smbfs", "nfs"]);
+    expect(m[2]!.target).toBe("/c\td\\e");
+  });
+
+  it("returns an empty list for empty input", () => {
+    expect(parseNetworkMounts("")).toEqual([]);
+  });
+});
+
+describe("listNetworkMounts", () => {
+  it("returns a list sorted by mountpoint, each entry a network fstype (read-only /proc read)", () => {
+    const list = listNetworkMounts();
+    expect(Array.isArray(list)).toBe(true);
+    const targets = list.map((m) => m.target);
+    expect(targets).toEqual([...targets].sort((a, b) => a.localeCompare(b)));
+    for (const m of list) expect(["nfs", "nfs4", "cifs", "smb3", "smbfs"]).toContain(m.fstype);
   });
 });
