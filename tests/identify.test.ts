@@ -289,6 +289,19 @@ describe("looksLikeSoftware — the case string similarity cannot settle", () =>
     expect(looksLikeSoftware("Dune.Part.Two.2024.x265-RARBG")).toBe(false);
   });
 
+  it("does not treat a film named Setup/Installer/LTS as software", () => {
+    expect(looksLikeSoftware("The.Setup.2011.1080p.BluRay.x264-GRP")).toBe(false);
+    expect(looksLikeSoftware("The.Installer.2019.720p.WEB-DL.x265-GRP")).toBe(false);
+    expect(looksLikeSoftware("LTS.2015.2160p.WEBRip.HEVC-GRP")).toBe(false);
+  });
+
+  it("still flags real installers, including ones with a year", () => {
+    expect(looksLikeSoftware("Acme.Suite.setup")).toBe(true);
+    expect(looksLikeSoftware("Acme.Installer.2026.v3.1")).toBe(true);
+    expect(looksLikeSoftware("Ubuntu.24.04.LTS.desktop")).toBe(true);
+    expect(looksLikeSoftware("Acme.2026.1080p.setup.exe")).toBe(true);
+  });
+
   it("skips the *arr parsers entirely for software", async () => {
     const sonarr = fakeArr("sonarr", {
       parse: parsed({ service: "sonarr", title: "Ubuntu" }),
