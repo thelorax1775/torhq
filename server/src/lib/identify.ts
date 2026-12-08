@@ -115,9 +115,18 @@ export function looksLikeSoftware(release: string): boolean {
   return SOFTWARE_MARKERS.test(release);
 }
 
-/** Comparable word tokens; punctuation and single characters carry no signal. */
+/** A single character is a whole word in these scripts, so it carries signal. */
+const IDEOGRAPHIC = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/**
+ * Comparable word tokens, in any script: runs of letters, marks and numbers.
+ * Punctuation and single non-CJK characters carry no signal.
+ */
 function tokens(s: string): string[] {
-  return s.toLowerCase().split(/[^a-z0-9]+/i).filter((t) => t.length > 1);
+  return s
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter((t) => t.length > 1 || IDEOGRAPHIC.test(t));
 }
 
 /**

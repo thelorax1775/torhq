@@ -207,6 +207,22 @@ describe("plausibleMatch — a lookup's best effort is not automatically an answ
   });
 });
 
+describe("plausibleMatch — non-Latin scripts", () => {
+  it("matches identical Cyrillic and CJK titles", () => {
+    expect(plausibleMatch("Ленинград", "Ленинград")).toBe(true);
+    expect(plausibleMatch("千と千尋の神隠し", "千と千尋の神隠し")).toBe(true);
+    expect(plausibleMatch("기생충", "기생충")).toBe(true);
+  });
+  it("still rejects different non-Latin titles", () => {
+    expect(plausibleMatch("Ленинград", "Москва")).toBe(false);
+    expect(plausibleMatch("千と千尋の神隠し", "君の名は")).toBe(false);
+  });
+  it("keeps Latin behaviour", () => {
+    expect(plausibleMatch("Dune", "Dune: Part Two")).toBe(true);
+    expect(plausibleMatch("Dune", "Ленинград")).toBe(false);
+  });
+});
+
 describe("the ladder does not stop on a parse that matched nothing", () => {
   it("falls through to Gemini when the parse produced no plausible candidate", async () => {
     // The real "brba" case: Sonarr parses it, its lookup returns an unrelated
