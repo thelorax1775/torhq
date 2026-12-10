@@ -108,11 +108,28 @@ function lookupTerm(title: string, year?: number): string {
  * legitimately distributed as ISO images.
  */
 const SOFTWARE_MARKERS =
-  /(^|[^a-z0-9])(amd64|x86[_-]?64|i[36]86|aarch64|lts|winx64|\.exe|\.msi|\.apk|\.deb|\.rpm|\.dmg|keygen|installer|setup)([^a-z0-9]|$)/i;
+  /(^|[^a-z0-9])(amd64|x86[_-]?64|i[36]86|aarch64|winx64|keygen)([^a-z0-9]|$)/i;
+
+/** Installer/package file extensions; only when they end the name (dotted titles like Sweet.Deb.2019 are not files). */
+const SOFTWARE_EXTENSIONS = /\.(exe|msi|apk|deb|rpm|dmg)$/i;
+
+/**
+ * Ordinary English words that are also software markers. Alone they are weak
+ * evidence: "The.Setup.2011.1080p.BluRay" is a film, not an installer.
+ */
+const AMBIGUOUS_MARKERS = /(^|[^a-z0-9])(installer|setup|lts)([^a-z0-9]|$)/i;
+
+/** A plausible release year plus a video-release tag: the shape of a media release. */
+const RELEASE_YEAR = /(^|[^a-z0-9])(19|20)\d{2}([^a-z0-9]|$)/;
+const VIDEO_TAGS =
+  /(^|[^a-z0-9])(\d{3,4}p|bluray|blu-ray|bdrip|brrip|web-?dl|webrip|hdtv|dvdrip|remux|hdrip|x26[45]|h\.?26[45]|hevc|xvid)([^a-z0-9]|$)/i;
 
 /** Does this look like software rather than something an *arr should own? */
 export function looksLikeSoftware(release: string): boolean {
-  return SOFTWARE_MARKERS.test(release);
+  if (SOFTWARE_MARKERS.test(release) || SOFTWARE_EXTENSIONS.test(release.trim())) return true;
+  if (!AMBIGUOUS_MARKERS.test(release)) return false;
+  // setup/installer/lts only count when nothing says this is a video release.
+  return !(RELEASE_YEAR.test(release) && VIDEO_TAGS.test(release));
 }
 
 /** A single character is a whole word in these scripts, so it carries signal. */
