@@ -1080,6 +1080,12 @@ Migrations are forward-only and idempotent, so re-running an upgrade is safe.
 
 ---
 
+## Monitoring
+
+- `GET /health` (unauthenticated, `{"status":"ok","uptime":...}`) is what the homelab Prometheus blackbox probe hits at `http://<ct>:8787/health`.
+- Set `TORHQ_METRICS_ENABLED=true` in `/etc/torhq/torhq.env` and restart `torhq` to expose `GET /metrics` (no auth, LAN only): `torhq_up`, `torhq_jobs{status="queued|running|completed|dead"}` and `torhq_rss_bytes`. Check with `curl -s http://127.0.0.1:8787/metrics`. When disabled, `/metrics` falls through to the web app and returns HTML.
+- Scrape job, probe and the `torhq is down` alert live in the `monitoring-config` repo (`prometheus/etc/prometheus.yml`, `grafana/provisioning/alerting/rules-services.yaml`).
+
 ## Backup & restore
 
 State worth backing up is small: the SQLite database and the env file (which
