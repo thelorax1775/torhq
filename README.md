@@ -892,6 +892,14 @@ and queue depth, service health, storage and failed import jobs on one page.
 TorHQ is designed to run as an unprivileged systemd service inside a Debian 12
 Proxmox LXC, behind an optional nginx TLS terminator.
 
+### Where it runs (the operator's homelab)
+
+- **Host:** CT 111 on `pve-1`, listening on `:8787` (nginx in front, see `deploy/torhq.nginx.conf`).
+- **Whole-guest backup:** weekly `vzdump` of the CT to `pbs-main` (Proxmox Backup Server).
+- **App-level backup:** `scripts/backup.sh` tarballs (DB + env file) in `/srv/torhq/backups`, taken before every in-app update.
+- **Updates:** the in-app *Settings → Updates* button (see [Updating](#updating)). The homelab update engine registers TorHQ as a `git-build` app (manifest `registry/torhq.yaml` in `/home/hermes/workspace/research/overhaul-20261210`): it takes a vzdump snapshot, triggers `/usr/local/sbin/torhq-update` and then runs its own health check.
+- **Restore rehearsal:** [docs/backup-restore-rehearsal.md](docs/backup-restore-rehearsal.md) records a tested restore and a tested failed-update rollback.
+
 ### One-line install on a Proxmox VE host (auto-creates the LXC)
 
 Run this **on the Proxmox VE host** (as root). It creates a fresh unprivileged
@@ -1112,6 +1120,9 @@ install -o torhq -g torhq -m640 /tmp/torhq-<timestamp>.env /etc/torhq/torhq.env
 systemctl start torhq
 ```
 
+This procedure has been rehearsed end to end: see
+[docs/backup-restore-rehearsal.md](docs/backup-restore-rehearsal.md).
+
 ---
 
 ## Security model
@@ -1195,4 +1206,4 @@ tested against, so treat any adapter you have not run yourself as unverified.
 
 ## License
 
-`package.json` declares MIT, but no `LICENSE` file is committed yet.
+MIT. See [LICENSE](LICENSE).
