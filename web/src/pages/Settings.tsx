@@ -16,7 +16,7 @@ import {
 import { UpdateCard } from "../components/UpdateCard.js";
 
 interface RootsResponse { approvedRoots: string[] }
-interface HealthResponse { status: string; uptime: number }
+interface HealthResponse { status: string; uptime: number; version?: string }
 
 const THEME_OPTIONS: Array<{ value: Theme; label: string }> = [
   { value: "system", label: "Match system" },
