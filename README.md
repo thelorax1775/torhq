@@ -589,6 +589,14 @@ npm run dev:web
 
 Open <http://localhost:5173> and create the admin account.
 
+### Running all checks
+
+`./check.sh` is the single health check, and CI runs exactly it: `shellcheck -S warning`
+on `scripts/*.sh` and `deploy/updater/torhq-update`, then `npm run typecheck`,
+`npm test` and `npm run build`. Exit 0 means healthy. It needs no network or
+secrets, but it does not run `npm ci` (run that once first) and it needs
+`shellcheck` installed (exit 2 if it or `node_modules` is missing).
+
 ### Testing the web UI
 
 `npm test` runs the server suite (`tests/`) and the web suite (`web/src/**/*.test.tsx`,

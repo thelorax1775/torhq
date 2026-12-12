@@ -13,17 +13,14 @@ jobs:
         node: [22, 20]
     steps:
       - uses: actions/checkout@v4
-      - name: shellcheck
-        run: shellcheck --version && shellcheck -S warning scripts/*.sh deploy/updater/torhq-update
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      # typecheck, tests, build and shellcheck: the same script run locally.
+      - run: ./check.sh
   # Single required check name for branch protection: green only if every
   # matrix leg is green.
   ci:
