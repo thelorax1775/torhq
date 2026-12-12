@@ -33,6 +33,8 @@ const PATH = "/api/system/update";
 /** Check GitHub for new commits and install them, driven by the root-side torhq-update helper. */
 export function UpdateCard() {
   const [confirming, setConfirming] = useState(false);
+  const health = usePolled<{ version?: string }>("/health", 60000);
+  const version = health.data?.version;
   const probe = usePolled<UpdateView>(PATH, 30000);
   const s = probe.data?.status;
   const queued = !!probe.data?.pending && !probe.data.pending.stale;
@@ -75,7 +77,7 @@ export function UpdateCard() {
             <Stat
               label="Running"
               value={<span className="mono">{status?.current?.sha ?? "—"}</span>}
-              meta={status?.current?.subject}
+              meta={[version ? `version ${version}` : null, status?.current?.subject].filter(Boolean).join(" · ") || undefined}
             />
             <Stat
               label={`Latest on ${status?.branch ? `origin/${status.branch}` : "GitHub"}`}

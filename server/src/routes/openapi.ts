@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { APP_VERSION } from "../lib/version.js";
 
 /**
  * Hand-authored OpenAPI 3.1 document. It describes the auth/CSRF model, request
@@ -33,7 +34,7 @@ export const openApiDoc = {
   openapi: "3.1.0",
   info: {
     title: "TorHQ API",
-    version: "1.0.0",
+    version: APP_VERSION,
     description:
       "Control plane for a Proxmox media homelab. All /api routes except the auth " +
       "endpoints require a session cookie; all mutating routes also require the " +

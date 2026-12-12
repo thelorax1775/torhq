@@ -1061,7 +1061,9 @@ still work: TorHQ logs one warning and carries on. To refresh it by hand:
 
 ### Updating
 
-**From the UI (admins only):** Settings → *Updates* shows the running commit and the
+**Versioning.** `VERSION` (YYYY.MM.DD; no release cadence) is the single source of truth. Bump it in the PR that ships a change worth telling apart. The `version` fields in the three `package.json` files are npm placeholders (`1.0.0`) and are intentionally not kept in sync. The server reads `VERSION` at startup and refuses to start if it is missing or malformed.
+
+**From the UI (admins only):** Settings → *Updates* shows the running version (from the repo-root `VERSION` file, also in `GET /health` and the OpenAPI `info.version`), the running commit and the
 newest commit on `origin/<branch>` on GitHub (this repo publishes no releases, so the
 branch head is the "newest version"). *Check for updates* fetches; *Update now* is
 disabled when you are up to date and asks for confirmation. The app only queues a
@@ -1167,6 +1169,7 @@ All other `/api/*` routes require a session; all mutating routes additionally re
 ## Project layout
 
 ```
+VERSION            app version, YYYY.MM.DD: the single source (/health, OpenAPI, Settings)
 server/            Fastify API + worker (TypeScript, ESM)
   src/adapters/    one typed HTTP client per external service
   src/auth/        password hashing, sessions, CSRF plugin
