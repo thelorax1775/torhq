@@ -1,12 +1,3 @@
-/**
- * Mutation helper. Every write in the SPA goes through this so that pending
- * state, the server's error message, and cache invalidation are handled the
- * same way everywhere.
- *
- * `run` never throws: it resolves to a discriminated result, so a call site can
- * branch without a try/catch and an unhandled rejection can't escape a click
- * handler.
- */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiSend, errorMessage } from "./api.js";
 import { invalidate } from "./usePolled.js";
@@ -22,7 +13,6 @@ export interface Mutation<A extends unknown[], R> {
 }
 
 export interface MutationOptions {
-  /** Paths (prefixes) whose polled data should be refetched after success. */
   invalidates?: string[];
 }
 
@@ -34,13 +24,10 @@ export function useMutation<A extends unknown[], R>(
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<R | null>(null);
 
-  // Keep the latest closure without making `run` change identity every render.
   const fnRef = useRef(fn);
   fnRef.current = fn;
   const optRef = useRef(options);
   optRef.current = options;
-  // Don't set state after unmount — a dialog is often closed while its request
-  // is still in flight.
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -68,7 +55,6 @@ export function useMutation<A extends unknown[], R>(
   return { run, pending, error, data, reset };
 }
 
-/** Shorthand for the common `POST <path>` mutation. */
 export function usePost<B = unknown, R = unknown>(
   path: string,
   options: MutationOptions = {},

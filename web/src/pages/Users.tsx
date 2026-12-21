@@ -1,11 +1,3 @@
-/**
- * Users — friend accounts that can search/request media without reaching any
- * admin page. Creating an account here always sets role: "member" — a second
- * admin can never be created from this page, only at first-run setup.
- *
- * Consumes `GET /api/users`, `POST /api/users`, `POST /api/users/:id/password`,
- * `DELETE /api/users/:id`.
- */
 import { useState, type FormEvent } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";

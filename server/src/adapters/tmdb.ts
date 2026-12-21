@@ -5,42 +5,22 @@ import {
   type BrowseOptions, type CatalogueDetail, type CatalogueGenre, type CatalogueItem, type CataloguePage,
 } from "./catalogue.js";
 
-/**
- * The Movie Database — the Catalogue's source for film and TV.
- *
- * It is the same database Radarr keys on, which is what makes the hand-off to
- * Get exact rather than a fuzzy title match: a TMDB movie id *is* Radarr's
- * `tmdb:<id>` selection id. Sonarr keys on TVDB, so a show's TVDB id is read
- * from TMDB's external ids when the user opens it.
- *
- * TMDB hands out two credentials for the same account, and either works here:
- * the short v3 "API key" (sent as `api_key`) or the long v4 "API Read Access
- * Token", a JWT (sent as a bearer token). Which one was pasted is obvious from
- * its shape, so nobody has to say.
- */
 
 export const TMDB_DEFAULT_BASE = "https://api.themoviedb.org";
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
 
-/** TMDB will not page past 500, whatever `total_pages` claims. */
 const MAX_PAGE = 500;
 
-/** TMDB answers a failure with `{status_message}`; the status line alone says nothing. */
 export function tmdbMessage(e: unknown): string {
   if (e instanceof HttpError && e.body) {
     try {
       const msg = (JSON.parse(e.body) as { status_message?: string }).status_message;
       if (msg) return msg;
-    } catch { /* not JSON */ }
+    } catch {  }
   }
   return e instanceof Error ? e.message : String(e);
 }
 
-/**
- * The API base to call. The website (themoviedb.org, www.themoviedb.org) is the
- * URL people naturally paste, and it answers every API path with a 404, so it is
- * mapped to the API host rather than left to fail.
- */
 export function tmdbBase(configured: string | undefined): string {
   const raw = configured?.trim();
   if (!raw) return TMDB_DEFAULT_BASE;
@@ -55,7 +35,6 @@ export function tmdbBase(configured: string | undefined): string {
 
 type TmdbKind = "movie" | "tv";
 
-/** Genre names by id, per kind. They change about once a decade. */
 const genreCache = new Map<TmdbKind, { at: number; genres: CatalogueGenre[] }>();
 const GENRE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -63,7 +42,6 @@ export function image(path: unknown, size: "w342" | "w780"): string | undefined 
   return typeof path === "string" && path.startsWith("/") ? `${IMAGE_BASE}/${size}${path}` : undefined;
 }
 
-/** One TMDB list/search row → a catalogue item. */
 export function normalizeTmdb(raw: any, kind: TmdbKind, genreNames: Map<string, string>): CatalogueItem | null {
   if (typeof raw?.id !== "number") return null;
   const title = kind === "movie" ? raw.title : raw.name;
@@ -81,7 +59,6 @@ export function normalizeTmdb(raw: any, kind: TmdbKind, genreNames: Map<string, 
     overview: clip(raw.overview),
     poster: image(raw.poster_path, "w342"),
     backdrop: image(raw.backdrop_path, "w780"),
-    // TMDB reports 0 for a title nobody has voted on yet: that is "no rating", not "terrible".
     rating: finite(raw.vote_average) || undefined,
     votes: finite(raw.vote_count),
     genres: ids.map((id) => genreNames.get(String(id))).filter((n): n is string => !!n),
@@ -99,7 +76,6 @@ export class TmdbAdapter implements ServiceAdapter {
     return tmdbBase(this.cfg.baseUrl);
   }
 
-  /** A v4 read token is a JWT; anything else is a v3 key. */
   private get isBearer(): boolean {
     return this.cfg.secret.startsWith("eyJ");
   }
@@ -119,7 +95,6 @@ export class TmdbAdapter implements ServiceAdapter {
   private async check(): Promise<HealthResult> {
     const t0 = Date.now();
     try {
-      // /configuration is the cheapest authenticated call TMDB has.
       await this.get("configuration");
       return { healthy: true, detail: this.isBearer ? "read access token" : "API key", latencyMs: Date.now() - t0 };
     } catch (e) {
@@ -134,12 +109,10 @@ export class TmdbAdapter implements ServiceAdapter {
     const genres = (res?.genres ?? [])
       .filter((g) => typeof g.id === "number" && typeof g.name === "string")
       .map((g) => ({ id: String(g.id), name: g.name! }));
-    // An empty answer is a hiccup, not TMDB abolishing genres: don't keep it.
     if (genres.length) genreCache.set(kind, { at: Date.now(), genres });
     return genres;
   }
 
-  /** Genre names are decoration: a failure to fetch them must not fail the list. */
   private async genreNames(kind: TmdbKind): Promise<Map<string, string>> {
     try {
       return new Map((await this.genres(kind)).map((g) => [g.id, g.name]));
@@ -163,11 +136,6 @@ export class TmdbAdapter implements ServiceAdapter {
     };
   }
 
-  /**
-   * One page of a list. A genre turns any list into TMDB's `discover`, ordered
-   * the way the chosen list would be, since TMDB's named lists cannot be
-   * filtered by genre themselves.
-   */
   async browse(kind: TmdbKind, opts: BrowseOptions = {}): Promise<CataloguePage> {
     const page = Math.min(Math.max(opts.page ?? 1, 1), MAX_PAGE);
     const list = opts.list ?? "trending";
@@ -178,7 +146,6 @@ export class TmdbAdapter implements ServiceAdapter {
         page,
         with_genres: opts.genre,
         sort_by: sort,
-        // Without a floor, "top rated" is topped by things three people voted on.
         "vote_count.gte": list === "top_rated" ? 200 : undefined,
       });
     }

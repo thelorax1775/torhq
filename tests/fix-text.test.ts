@@ -1,10 +1,3 @@
-/**
- * The "what to do" text on Activity stalls and on Transfers' Needs attention
- * must only name pages, sections and buttons that exist. The Advanced pages
- * (Get, Raw search, Downloads, Queue, Jobs & log, Requests, Intake) and their
- * controls (Pipeline health, Failed imports, Manual import, recheck, slskd
- * retry) are gone, so an admin following a fix that names them gets lost.
- */
 import { describe, it, expect } from "vitest";
 import { buildFeed, type FeedInput } from "../server/src/lib/activityFeed.js";
 import { buildPipelineChecks, STUCK_IMPORT_MS, type ArrSnapshot, type QbSnapshot } from "../server/src/lib/pipeline.js";
@@ -35,7 +28,6 @@ const input = (over: Partial<FeedInput> = {}): FeedInput => ({
   now: NOW, requests: [], queue: [], library: new Map(), torrents: [], slskd: [], jobs: [], wanted: [], libraryKinds: new Map(), checks: [], ...over,
 });
 
-/** Every stall the feed can raise for an admin, one scenario per branch. */
 function feedFixes(): string[] {
   const msgs = [
     "No files found are eligible for import in /downloads/radarr/Dune",
@@ -56,7 +48,6 @@ function feedFixes(): string[] {
     input({ slskd: [{ username: "peer", files: [{ filename: "a.flac", state: "Completed, Errored", percentComplete: 0 }] }] }),
   ];
   const fixes = scenarios.flatMap((s) => buildFeed(s, admin).map((i) => i.stall?.fix).filter((f): f is string => !!f));
-  // Every scenario above is a stall, so a missing fix means the scenario rotted, not that the text is fine.
   expect(fixes.length).toBe(scenarios.length);
   return fixes;
 }

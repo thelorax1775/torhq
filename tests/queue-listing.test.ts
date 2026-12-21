@@ -19,11 +19,6 @@ beforeAll(() => {
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-/**
- * Insert `n` jobs with strictly increasing createdAt so "newest" is unambiguous.
- * Inserted oldest-first, which is also SQLite's natural rowid order - the order
- * an unordered SELECT ... LIMIT hands back.
- */
 function seed(n: number, status = "queued") {
   const db = getDb();
   db.delete(jobs).run();

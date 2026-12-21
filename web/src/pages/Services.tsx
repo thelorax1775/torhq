@@ -1,23 +1,3 @@
-/**
- * Services — every external connection the *arr stack depends on: qBittorrent,
- * Radarr/Sonarr/Lidarr, Prowlarr (primary search), slskd, the intake targets
- * (Kavita/Navidrome), Jellyfin, and the two search fallbacks (torrentsearch,
- * websearch). This is the most security-sensitive page in the app.
- *
- * Secrets are write-only end to end (see server/src/config/store.ts and
- * config/extra.ts): the server never returns a stored secret, only a
- * `secretMask`/`<key>Set` presence flag. So every control here shows
- * "configured" / "not set", never a value that looks like the real thing —
- * no dot-masked placeholder implying a secret is present when it isn't, and
- * leaving a field blank always means "keep what's already stored", never
- * "clear it" (that distinction lives in `mergeExtra` server-side; the extra
- * fields below are pre-filled from the stored config so a blank field the
- * user never touched still round-trips unchanged).
- *
- * "Test connection" never persists anything — it calls the adapter directly
- * with the form's current values (falling back to the stored secret if the
- * field is blank) and is always a separate action from "Save".
- */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiSend, toApiError } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -50,7 +30,6 @@ interface ServiceInput {
   extra?: Record<string, unknown>;
 }
 
-/** Static facts about each kind that the backend doesn't need to tell us. */
 const KIND_META: Record<string, { label: string; role: string; secretHint: string; defaultUrl: string }> = {
   qbittorrent: { label: "qBittorrent", role: "Download client — every grab lands here first.", secretHint: "username:password", defaultUrl: "http://127.0.0.1:8080" },
   radarr: { label: "Radarr", role: "Movies.", secretHint: "API key", defaultUrl: "http://127.0.0.1:7878" },
@@ -71,16 +50,6 @@ const KIND_META: Record<string, { label: string; role: string; secretHint: strin
 };
 const meta = (kind: string) => KIND_META[kind] ?? { label: kind, role: "", secretHint: "", defaultUrl: "" };
 
-/**
- * A select populated by asking the service what it supports.
- *
- * Deliberately degrades rather than blocks: before the credential is saved, or
- * when the upstream is unreachable, the list cannot be fetched -- and a picker
- * that renders an empty dropdown in that state would make the field
- * unfillable. It falls back to a free-text input and says why. A value already
- * saved is always offered even if it is missing from the fetched list, so
- * opening this page can never silently change what is configured.
- */
 function RemoteSelectField(
   { field, value, onChange }: {
     field: Extract<ExtraField, { kind: "select-remote" }>;
@@ -92,8 +61,6 @@ function RemoteSelectField(
   const list = Array.isArray(q.data?.[field.listKey]) ? (q.data![field.listKey] as string[]) : null;
 
   if (q.initial) {
-    // Plain text, no escape: a JSX attribute string is not a JS string literal,
-    // so a \u escape here would render as its own source text.
     return <Field label={field.label} hint="Loading models"><input className="input" disabled value={value} /></Field>;
   }
 
@@ -109,8 +76,6 @@ function RemoteSelectField(
     );
   }
 
-  // Keep a configured-but-unlisted value visible and selected, rather than
-  // silently snapping the form to something the user never chose.
   const options = value && !list.includes(value) ? [value, ...list] : list;
   return (
     <SelectField
@@ -129,9 +94,6 @@ function RemoteSelectField(
   );
 }
 
-/** How loudly a kind's row should read, driven entirely by the health check's
- *  own verdict — `detail` already carries the specific reason (timeout, 401,
- *  wrong port, …), so nothing here needs to guess at a message. */
 function healthTone(h: HealthResult | undefined): Tone {
   if (!h) return "neutral";
   if (h.healthy) return "ok";
@@ -148,18 +110,9 @@ type ExtraField =
   | { key: string; kind: "checkbox"; label: string }
   | { key: string; kind: "select"; label: string; options: Array<{ value: string; label: string }> }
   | { key: string; kind: "textarea"; label: string; hint?: string; placeholder?: string }
-  /**
-   * A select whose options come from the service itself, because the valid
-   * values are a property of the configured credential rather than of this
-   * release. `source` returns `{ <listKey>: string[] }`; while it is loading or
-   * failing, the field degrades to a plain text input so a hardcoded list can
-   * never be the thing that blocks a working configuration.
-   */
   | { key: string; kind: "select-remote"; label: string; hint?: string; placeholder?: string;
       source: string; listKey: string; emptyHint: string };
 
-// Per-kind "extra" config, matching EXTRA_SCHEMAS in server/src/config/extra.ts
-// exactly — a kind with no entry here sends no extra at all.
 const EXTRA_FIELDS: Partial<Record<string, ExtraField[]>> = {
   gemini: [
     {
@@ -219,19 +172,6 @@ const EXTRA_FIELDS: Partial<Record<string, ExtraField[]>> = {
 
 const strVal = (v: unknown): string => (v == null ? "" : String(v));
 
-/**
- * POST /api/services/test returns the health result even on failure (status
- * 502) — the failed connection attempt *is* the result, not an application
- * error. The shared `api()` wrapper only recovers a message from an `{error}`
- * body on a non-2xx response, so going through it here would collapse a
- * specific failure (wrong port, 401, timeout) into a bare "HTTP 502". This
- * bypasses that one wrapper while still attaching the CSRF header by hand.
- */
-/**
- * A failed connection test is a successful *test* — the server answers 502 with
- * the same `HealthResult` body, and that body carries the only useful part
- * (wrong port, 401, timeout). So the error is unwrapped rather than surfaced.
- */
 async function testService(body: ServiceInput): Promise<HealthResult> {
   try {
     return await apiSend<HealthResult>("/api/services/test", "POST", body);
@@ -242,7 +182,6 @@ async function testService(body: ServiceInput): Promise<HealthResult> {
   }
 }
 
-// Stable identity while loading: the form-reseed effect below depends on it.
 const NO_SERVICES: SafeService[] = [];
 
 export function Services() {
@@ -264,13 +203,10 @@ export function Services() {
   const services = servicesQ.data?.services ?? NO_SERVICES;
   const kinds = servicesQ.data?.kinds ?? [];
   const health = healthQ.data?.health ?? {};
-  // No answer yet and no failure either: the (slow) health call is still running.
   const awaitingHealth = healthQ.data === null && healthQ.error === null;
   const current = services.find((s) => s.kind === sel);
   const fields = EXTRA_FIELDS[sel] ?? [];
 
-  // Re-seed the form whenever the selected kind changes or fresh data arrives
-  // (e.g. right after a save) — same load-then-reset flow as Save below.
   useEffect(() => {
     setBaseUrl(current?.baseUrl ?? meta(sel).defaultUrl);
     setSecret("");
@@ -291,9 +227,6 @@ export function Services() {
       const v = extra[f.key];
       if (f.kind === "checkbox") { out[f.key] = !!v; continue; }
       if (f.kind === "select") { if (typeof v === "string" && v) out[f.key] = v; continue; }
-      // Blank means "leave alone": for a secret that keeps the stored value,
-      // for anything else it resets to the adapter's built-in default —
-      // matches mergeExtra() in server/src/config/extra.ts.
       if (typeof v === "string" && v.trim()) out[f.key] = f.kind === "number" ? Number(v.trim()) : v.trim();
     }
     return out;
@@ -307,7 +240,6 @@ export function Services() {
     let healthy = 0, attention = 0, unset = 0, checking = 0;
     for (const k of kinds) {
       const h = health[k];
-      // No result yet for a service that has a connection saved = still checking.
       if (!h && awaitingHealth && services.some((s) => s.kind === k)) checking++;
       else if (!h || h.detail === "not configured") unset++;
       else if (h.healthy) healthy++;

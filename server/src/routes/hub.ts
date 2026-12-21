@@ -36,7 +36,6 @@ const ItemQuery = z.object({
 });
 
 let override: HubDeps | null = null;
-/** Test hook: replace the real adapters with mocks. Pass null to restore. */
 export function setHubDepsForTest(d: HubDeps | null): void {
   override = d;
 }
@@ -53,8 +52,6 @@ function realDeps(ctx: AppContext): HubDeps {
     },
     books: {
       ready: () => getAdapter("prowlarr", ctx.masterKey) !== null && getAdapter("qbittorrent", ctx.masterKey) !== null,
-      // Kavita and Calibre-Web answer in parallel; either one holding it is enough, and
-      // null means neither is configured (so nothing can say whether we hold it).
       libraryTitles: async (q) => {
         const kavita = getAdapter("kavita", ctx.masterKey) as KavitaAdapter | null;
         const calibre = getAdapter("calibreweb", ctx.masterKey) as CalibreWebAdapter | null;
@@ -77,7 +74,6 @@ function realDeps(ctx: AppContext): HubDeps {
     },
     audiobooks: {
       ready: () => getAdapter("prowlarr", ctx.masterKey) !== null && getAdapter("qbittorrent", ctx.masterKey) !== null,
-      // null means Audiobookshelf is not configured, so nothing can say whether we hold it.
       libraryTitles: async (q) => {
         const abs = getAdapter("audiobookshelf", ctx.masterKey) as AudiobookshelfAdapter | null;
         return abs ? abs.searchTitles(q) : null;
@@ -99,12 +95,6 @@ function realDeps(ctx: AppContext): HubDeps {
   };
 }
 
-/**
- * Hub — one search across every media kind, and the detail behind a result.
- * Read-only and open to members as well as the admin (requireAuth): it reveals
- * nothing the Requests and Catalogue pages do not, and it is how a friend finds
- * something to ask for. It never adds or moves anything.
- */
 export function hubRoutes(app: FastifyInstance, ctx: AppContext): void {
   const read = { preHandler: app.requireAuth };
   const deps = () => override ?? realDeps(ctx);

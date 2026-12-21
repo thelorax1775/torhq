@@ -1,14 +1,3 @@
-/**
- * Transfers — what qBittorrent, Soulseek and the Radarr/Sonarr/Lidarr queues
- * are doing right now, in one table (it replaces the old Downloads and Queue
- * pages). An *arr queue item and the torrent behind it are one row. Each row
- * links to its item in Activity.
- *
- * Problems that stop an import (pipeline checks that fail, downloads an *arr
- * refused) sit above the table, and only when there are any. Every action is
- * a request to qBittorrent or to the owning *arr: TorHQ moves and renames
- * nothing here.
- */
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiSend } from "../lib/api.js";
@@ -42,9 +31,8 @@ interface PipelineCheck { id: string; label: string; ok: boolean; severity: "err
 interface FailedImport { service: ArrFlavor; id: number; title: string; reason: string; downloadId?: string }
 
 const ARR_LABEL: Record<ArrFlavor, string> = { radarr: "Radarr", sonarr: "Sonarr", lidarr: "Lidarr" };
-const NO_ETA = 8640000; // qBittorrent's "infinity"
+const NO_ETA = 8640000;
 
-/** qBittorrent's state names, in words. */
 export const TORRENT_STATE: Record<string, { tone: Tone; label: string }> = {
   downloading: { tone: "accent", label: "Downloading" }, forcedDL: { tone: "accent", label: "Downloading" },
   metaDL: { tone: "accent", label: "Starting" }, stalledDL: { tone: "warn", label: "Waiting for peers" },
@@ -60,7 +48,6 @@ export const TORRENT_STATE: Record<string, { tone: Tone; label: string }> = {
 };
 const isPaused = (s: string) => s.startsWith("paused") || s.startsWith("stopped");
 
-/** The *arr's queue state, in words. */
 function arrStatus(q: QueueItem): { tone: Tone; label: string } {
   const state = (q.trackedDownloadState ?? "").toLowerCase();
   const bad = q.trackedDownloadStatus === "error" || !!q.errorMessage;
@@ -87,11 +74,9 @@ export interface TransferRow {
   notes: string[];
   torrent?: Torrent;
   queue?: QueueItem;
-  /** The matching item id on the Activity page. */
   activityId: string;
 }
 
-/** Merge the three sources into one list: an *arr queue item absorbs its own torrent. */
 export function buildRows(torrents: Torrent[], queue: QueueItem[], slskd: SlskdUser[]): TransferRow[] {
   const byHash = new Map(torrents.map((t) => [t.hash.toLowerCase(), t]));
   const claimed = new Set<string>();
@@ -190,7 +175,6 @@ export function Transfers() {
   const shown = needle ? rows.filter((r) => `${r.name} ${r.detail ?? ""}`.toLowerCase().includes(needle)) : rows;
   const loading = downloads.initial && queue.initial && slskd.initial;
 
-  // A source that is not set up is normal (409) and only worth a quiet line; one that failed is a warning.
   const sourceNotes: Array<{ name: string; detail: string; configured: boolean }> = [];
   if (downloads.error) sourceNotes.push({ name: "qBittorrent", detail: downloads.error.message, configured: downloads.error.status !== 409 });
   if (slskd.error) sourceNotes.push({ name: "Soulseek (slskd)", detail: slskd.error.message, configured: slskd.error.status !== 409 });
@@ -200,7 +184,6 @@ export function Transfers() {
   const broken = sourceNotes.filter((s) => s.configured);
   const unset = sourceNotes.filter((s) => !s.configured);
 
-  // An app that simply isn't set up is already in the quiet note under the table, not a problem.
   const problems = (checks.data?.checks ?? []).filter((c) => !c.ok && c.severity !== "info" && !/is not configured in TorHQ/.test(c.detail));
   const failedItems = failed.data?.items ?? [];
 

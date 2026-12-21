@@ -126,7 +126,7 @@ describe("user management", () => {
     expect(reset.statusCode).toBe(200);
 
     const after = await app.inject({ method: "GET", url: "/api/activity", headers: { cookie: samCookie } });
-    expect(after.statusCode).toBe(401); // old session is gone
+    expect(after.statusCode).toBe(401);
 
     const relogin = await app.inject({ method: "POST", url: "/api/auth/login", payload: { username: "sam", password: "newfriendpass1" } });
     expect(relogin.statusCode).toBe(200);

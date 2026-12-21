@@ -1,13 +1,6 @@
 import { httpJson, HttpError } from "./http.js";
 import type { AdapterConfig, HealthResult, ServiceAdapter } from "./types.js";
 
-/**
- * Kavita API. FUNCTIONAL: health via /api/health; library scan is triggered by
- * Kavita's own folder watcher after atomic import. secret = API key; Kavita
- * exchanges it for a JWT via /api/Plugin/authenticate.
- * The scan API requires a numeric libraryId (configured per destination library);
- * when absent, Kavita's directory watcher picks up the new files — documented.
- */
 export class KavitaAdapter implements ServiceAdapter {
   readonly kind = "kavita";
   readonly status = "functional" as const;
@@ -33,24 +26,15 @@ export class KavitaAdapter implements ServiceAdapter {
     }
   }
 
-  /**
-   * Optional explicit scan when a libraryId is configured. When called with no
-   * argument, the id is taken from the service's `extra.libraryId` config; if
-   * neither is present we rely on Kavita's own folder watcher.
-   */
   async scanLibrary(libraryId?: number): Promise<void> {
     const id = libraryId ?? this.configuredLibraryId();
-    if (!id) return; // rely on Kavita's folder watcher
+    if (!id) return;
     const jwt = await this.token();
     await httpJson(this.cfg.baseUrl, "/api/Library/scan", {
       method: "POST", headers: { authorization: `Bearer ${jwt}` }, query: { libraryId: id },
     });
   }
 
-  /**
-   * Titles Kavita holds that match a search term (Kavita's own search, series
-   * level). Used only to answer "do we already have it?" for the hub.
-   */
   async searchTitles(term: string): Promise<string[]> {
     const get = async () => httpJson<{ series?: Array<{ name?: string; originalName?: string; localizedName?: string }> }>(
       this.cfg.baseUrl, "/api/Search/search",
@@ -61,7 +45,7 @@ export class KavitaAdapter implements ServiceAdapter {
       res = await get();
     } catch (e) {
       if (!(e instanceof HttpError) || e.statusCode !== 401) throw e;
-      this.jwt = null; // the JWT expired: authenticate again, once
+      this.jwt = null;
       res = await get();
     }
     const out: string[] = [];

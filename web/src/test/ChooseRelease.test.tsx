@@ -6,9 +6,6 @@ import { Home } from "../pages/Home.js";
 import { resetCache } from "../lib/usePolled.js";
 import { mockApi, type MockRequest } from "./mockApi.js";
 
-// The hub sheet's Options > Choose release, end to end against a mocked API:
-// add to the *arr without a search, pick a season/album where there is one,
-// run the *arr's interactive search, grab the chosen release through the *arr.
 
 const SEARCH_ID = "0b6c6a3e-1111-4111-8111-111111111111";
 const release = (over: Record<string, unknown>) => ({
@@ -69,12 +66,10 @@ async function openChooser(title: string) {
 
 async function grabFirst(api: ReturnType<typeof mockApi>, service: string) {
   const list = await screen.findByRole("list", { name: "Releases" });
-  // Refused releases stay hidden until asked for.
   expect(within(list).queryByText("Release.Two.2160p")).toBeNull();
   await userEvent.click(within(list).getByRole("button", { name: "Grab Release.One.1080p" }));
   await waitFor(() => expect(api.called("POST /api/acquire/grab")).toHaveLength(1));
   expect(api.called("POST /api/acquire/grab")[0]!.body).toEqual({ service, guid: "g1", indexerId: 4, title: "Release.One.1080p", override: false });
-  // The sheet closes with a toast that points at Activity.
   expect(await screen.findByRole("status")).toHaveTextContent(/is downloading "Release.One.1080p"/);
 }
 
@@ -100,7 +95,7 @@ describe("Choose release from the hub sheet", () => {
     renderHome();
     const panel = await openChooser(c.result.title);
     const find = await within(panel).findByRole("button", { name: "Find releases" });
-    expect(find).toBeDisabled(); // Sonarr searches one season at a time
+    expect(find).toBeDisabled();
     await userEvent.selectOptions(within(panel).getByLabelText("Season"), "2");
     await userEvent.click(find);
     await waitFor(() => expect(api.called("POST /api/acquire/search")).toHaveLength(1));

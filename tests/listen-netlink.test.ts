@@ -1,5 +1,3 @@
-// Fastify 5 calls os.networkInterfaces() when listening on 0.0.0.0; under a
-// sandbox without AF_NETLINK it throws ERR_SYSTEM_ERROR and used to crash.
 import { describe, it, expect, afterEach } from "vitest";
 import os from "node:os";
 import { readFileSync } from "node:fs";

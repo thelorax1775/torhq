@@ -1,12 +1,3 @@
-/**
- * Libraries — destination rules for manual intake (books/manga/comics/music
- * into Kavita or Navidrome). Unrelated to the *arr, which own their own
- * libraries end to end; this page never touches Radarr/Sonarr/Lidarr media.
- *
- * Consumes `GET /api/libraries`, `GET /api/config/roots` and
- * `POST /api/libraries` (upsert by `key` — there is no delete endpoint, so a
- * library once created can be edited but not removed from here).
- */
 import { useState, type FormEvent } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -36,7 +27,6 @@ interface RootsResponse { approvedRoots: string[] }
 const KIND_LABEL: Record<LibraryKind, string> = { books: "Books", manga: "Manga", comics: "Comics", music: "Music", audiobooks: "Audiobooks" };
 const TARGET_LABEL: Record<TargetService, string> = { kavita: "Kavita", navidrome: "Navidrome", audiobookshelf: "Audiobookshelf" };
 const MODE_LABEL: Record<ImportMode, string> = { move: "Move", link: "Hardlink" };
-/** Kavita serves books/manga/comics; Navidrome serves music; Audiobookshelf serves audiobooks. Not a user choice. */
 const targetFor = (kind: LibraryKind): TargetService => (kind === "music" ? "navidrome" : kind === "audiobooks" ? "audiobookshelf" : "kavita");
 
 type FormState = Omit<Library, "targetService">;

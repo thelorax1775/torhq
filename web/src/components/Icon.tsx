@@ -1,4 +1,3 @@
-/** Hand-rolled 24px stroke icon set — no icon dependency. */
 import type { ReactNode } from "react";
 
 const PATHS = {

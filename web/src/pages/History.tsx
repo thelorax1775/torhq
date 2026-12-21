@@ -1,12 +1,3 @@
-/**
- * History — what TorHQ did and who asked: the append-only audit log first, then
- * TorHQ's own import jobs (its manual-intake worker, not the *arr) with retry.
- *
- * Consumes `GET /api/jobs` (the durable job queue), `POST /api/jobs/:id/retry`,
- * and `GET /api/activity/log` (the append-only audit log). A job's own history is
- * fetched on demand via `GET /api/jobs/:id` when its row is expanded, so the
- * list view stays a single cheap request.
- */
 import { Fragment, useState } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -52,7 +43,6 @@ const STATUS_META: Record<JobStatus, { tone: Tone; label: string }> = {
 const statusMeta = (s: JobStatus) => STATUS_META[s] ?? { tone: "neutral" as Tone, label: s };
 const canRetry = (s: JobStatus) => s === "dead" || s === "failed";
 
-/** Activity kinds → badge tone. Anything not listed renders as `neutral`. */
 const KIND_TONE: Record<string, Tone> = {
   requested: "info", queued: "neutral", downloading: "accent", completed: "ok",
   importing: "info", imported: "ok", failed: "err",

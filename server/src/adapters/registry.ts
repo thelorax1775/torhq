@@ -44,20 +44,16 @@ function build(kind: string, cfg: AdapterConfig): AnyAdapter {
   }
 }
 
-/** Construct a configured adapter, or null if the service isn't set up. */
 export function getAdapter(kind: string, masterKey: Buffer): AnyAdapter | null {
   const svc = getServiceDecrypted(kind, masterKey);
   if (!svc || !svc.enabled) return null;
   return build(kind, { baseUrl: svc.baseUrl, secret: svc.secret, extra: svc.extra });
 }
 
-/** Health-check one service using a *provided* config (used by the wizard's Test button). */
 export async function testConfig(kind: string, cfg: AdapterConfig): Promise<HealthResult> {
   return (build(kind, cfg) as ServiceAdapter).health();
 }
 
-/** Health-check all configured services; persists last status. */
-/** Coerce whatever an upstream called a "version" into something renderable. */
 function versionString(v: unknown): string | undefined {
   if (v === null || v === undefined) return undefined;
   if (typeof v === "string") return v || undefined;
@@ -75,10 +71,6 @@ export async function checkAllHealth(kinds: string[], masterKey: Buffer): Promis
     const a = getAdapter(kind, masterKey);
     if (!a) { out[kind] = { healthy: false, detail: "not configured" }; return; }
     const h = await (a as ServiceAdapter).health();
-    // Adapters read `version` out of someone else's JSON, so its shape is not
-    // ours to trust: slskd started returning an object and the dashboard, which
-    // renders the value directly, threw and took the whole SPA down with it.
-    // Normalising here means one place has to be right instead of nine.
     out[kind] = { ...h, version: versionString(h.version) };
     setServiceHealth(kind, h.healthy, h.detail ?? (h.healthy ? "ok" : "error"));
   }));

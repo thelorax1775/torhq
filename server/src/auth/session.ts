@@ -4,7 +4,7 @@ import { getDb } from "../db/index.js";
 import { sessions, users, type User } from "../db/schema.js";
 import { hashPassword, verifyPassword } from "./password.js";
 
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12h
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
 export const SESSION_COOKIE = "torhq_sid";
 
 export function token(bytes = 32): string {
@@ -31,7 +31,6 @@ export async function authenticate(username: string, password: string): Promise<
   const db = getDb();
   const user = db.select().from(users).where(eq(users.username, username)).get();
   if (!user) {
-    // Constant-work path to reduce user-enumeration timing signal.
     await verifyPassword(password, "scrypt$32768$8$1$AAAA$AAAA");
     return null;
   }

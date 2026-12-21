@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock the adapter HTTP client so each *arr's responses are driven from the test
-// and the exact request TorHQ would send can be asserted — no network.
 const { httpJson } = vi.hoisted(() => ({ httpJson: vi.fn() }));
 vi.mock("../server/src/adapters/http.js", () => ({
   httpJson,
@@ -16,10 +14,6 @@ const { HttpError } = await import("../server/src/adapters/http.js");
 
 const cfg = { baseUrl: "http://radarr:7878", secret: "RADARRKEY" };
 
-/**
- * Structurally faithful Radarr v3 release resources, trimmed from a real
- * `GET /api/v3/release?movieId=244` against Radarr 6.3.0.
- */
 const RADARR_RELEASES = [
   {
     guid: "magnet:?xt=urn:btih:AAAA1111",
@@ -42,7 +36,6 @@ const RADARR_RELEASES = [
     rejections: ["BR-DISK is not wanted in profile", "Existing file meets cutoff: HDTV-720p []"],
   },
   {
-    // Usenet: no seeder count at all. Must stay unknown, never become 0.
     guid: "urn:usenet:cccc",
     indexerId: 9, indexer: "Newz",
     title: "Avengers.Endgame.2019.1080p.WEB",
@@ -79,8 +72,6 @@ describe("ArrAdapter.releases — the *arr's own interactive search", () => {
   });
 
   it("gives the interactive search a timeout long enough to actually finish", async () => {
-    // The live call against a real stack took over a minute for 111 results;
-    // the 8s adapter default would have failed every time.
     httpJson.mockResolvedValueOnce([]);
     await new ArrAdapter("radarr", cfg).releases({ id: 1 });
     expect(httpJson.mock.calls[0][2].timeoutMs).toBeGreaterThanOrEqual(120_000);
@@ -104,7 +95,6 @@ describe("ArrAdapter.releases — the *arr's own interactive search", () => {
   });
 
   it("flattens Sonarr/Lidarr's object-shaped rejections to their reasons", async () => {
-    // Sonarr returns [{ reason, type }] where Radarr returns plain strings.
     httpJson.mockResolvedValueOnce([{
       guid: "g", indexerId: 1, indexer: "ix", title: "t", size: 1, protocol: "torrent",
       rejected: true, rejections: [{ reason: "Not a custom format upgrade", type: "permanent" }],
@@ -132,8 +122,6 @@ describe("ArrAdapter.releases — per-flavor query shapes", () => {
   });
 
   it("refuses a Sonarr search with no season instead of asking for the whole series", async () => {
-    // Sonarr answers a seriesId-only search with an error; failing here gives
-    // the user a sentence they can act on rather than an opaque 500.
     const a = new ArrAdapter("sonarr", cfg);
     await expect(a.releases({ id: 12 })).rejects.toThrow(/season at a time/i);
     expect(httpJson).not.toHaveBeenCalled();
@@ -143,7 +131,7 @@ describe("ArrAdapter.releases — per-flavor query shapes", () => {
     const a = new ArrAdapter("lidarr", { ...cfg, baseUrl: "http://lidarr:8686" });
     httpJson.mockResolvedValueOnce([]);
     await a.releases({ id: 7, albumId: 99 });
-    expect(httpJson.mock.calls[0][1]).toBe("/api/v1/release"); // Lidarr is v1
+    expect(httpJson.mock.calls[0][1]).toBe("/api/v1/release");
     expect(httpJson.mock.calls[0][2].query).toEqual({ albumId: 99 });
 
     httpJson.mockResolvedValueOnce([]);
@@ -216,7 +204,6 @@ describe("ArrAdapter.seasons / .albums", () => {
 });
 
 describe("ArrAdapter.parse — the *arr's own release-name parser", () => {
-  // Shapes trimmed from real GET /api/v3/parse responses against Radarr 6.3.0.
   it("reads Radarr's parse and the library entry it matched", async () => {
     httpJson.mockResolvedValueOnce({
       parsedMovieInfo: {
@@ -236,8 +223,6 @@ describe("ArrAdapter.parse — the *arr's own release-name parser", () => {
   });
 
   it("reports a parse that matched nothing in the library as matchedId null", async () => {
-    // Still useful: the parsed title is a good lookup term. What must not happen
-    // is a falsy-but-present id being mistaken for a real match.
     httpJson.mockResolvedValueOnce({
       parsedMovieInfo: { primaryMovieTitle: "Some Film", year: 2024 },
       movie: { id: 0 },
@@ -267,8 +252,6 @@ describe("ArrAdapter.parse — the *arr's own release-name parser", () => {
   });
 
   it("treats a 404 as 'this *arr cannot answer', not as a failure", async () => {
-    // Lidarr's parse surface has moved between builds. One *arr lacking it must
-    // not throw and take the whole identification ladder down with it.
     const err: any = new HttpError("HTTP 404", 404);
     httpJson.mockRejectedValueOnce(err);
     await expect(new ArrAdapter("lidarr", cfg).parse("anything")).resolves.toBeNull();

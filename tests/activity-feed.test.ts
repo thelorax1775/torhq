@@ -231,7 +231,6 @@ describe("member visibility", () => {
   });
 });
 
-/* ------------------------------------------------------------------ route */
 
 let app: FastifyInstance;
 let dataDir: string;
@@ -293,7 +292,7 @@ describe("GET /api/activity", () => {
     const r = await app.inject({ method: "GET", url: "/api/activity", headers: { cookie: memberCookie } });
     expect(r.statusCode).toBe(200);
     const titles = (r.json().items as any[]).map((i) => i.title);
-    expect(titles).toEqual(["Dune"]); // alex's finished one and the raw game are not theirs
+    expect(titles).toEqual(["Dune"]);
     expect(JSON.stringify(r.json())).not.toMatch(/alex|Loose|href/);
   });
   it("degrades a down *arr into `unavailable` for the admin instead of failing", async () => {

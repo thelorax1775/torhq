@@ -90,7 +90,6 @@ describe("hubSearch", () => {
     const kinds = r.results.map((x) => x.kind);
     expect(kinds.slice(0, 6)).toEqual(["movie", "tv", "music", "game", "book", "audiobook"]);
     expect(r.sources.map((s) => s.kind)).toEqual(["movie", "tv", "music", "game", "book", "audiobook"]);
-    // movie rows keep the *arr's order
     expect(r.results.filter((x) => x.kind === "movie").map((x) => x.title)).toEqual(["Have", "Wanted", "Paused", "Pulling", "New"]);
   });
 
@@ -122,7 +121,6 @@ describe("hubSearch", () => {
   it("explains an unconfigured source, and falls back to TMDB when the *arr is missing", async () => {
     const r = await hubSearch(deps({ rawg: () => null }), "x", ["game", "tv"]);
     expect(r.sources.find((s) => s.kind === "game")).toMatchObject({ available: false, detail: expect.stringMatching(/RAWG/) });
-    // no Sonarr in the mock: TMDB answers, status unknown, and a show with no TVDB id is not actionable
     expect(r.results[0]).toMatchObject({ kind: "tv", title: "TMDB only", status: "unknown", owner: "sonarr", actionable: false });
   });
 

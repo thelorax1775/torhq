@@ -1,11 +1,3 @@
-/**
- * Auth gate + route table.
- *
- * The gate deliberately wraps the router rather than redirecting: an
- * unauthenticated user sees the login/setup screen at whatever URL they asked
- * for, and once the session exists the same URL renders. Deep links therefore
- * survive both a reload and a sign-in.
- */
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api, apiSend, errorMessage, setCsrf, setUnauthorizedHandler } from "./lib/api.js";
@@ -31,7 +23,6 @@ import { NotFound } from "./pages/NotFound.js";
 
 interface Me { authenticated: boolean; needsSetup: boolean; csrfToken: string | null; role: "admin" | "member" | null }
 
-/** Old bookmarks keep working: same query string, new path. */
 export function Redirect({ to }: { to: string }) {
   const { search } = useLocation();
   return <Navigate to={`${to}${search}`} replace />;
@@ -41,15 +32,6 @@ export function RequireAdmin({ role, children }: { role: Me["role"]; children: R
   return role === "admin" ? children : <Navigate to="/" replace />;
 }
 
-/**
- * Pages that were folded into others. Each old URL lands on the page that now
- * does its job, so bookmarks keep working:
- *   /get       -> /           (Search; pick a release under Options > Choose release)
- *   /requests  -> /activity   (admins land on its Requests tab)
- *   /downloads, /queue -> /transfers
- *   /jobs      -> /history
- *   /intake    -> /imports
- */
 export function AppRoutes({ role, onLogout }: { role: Me["role"]; onLogout: () => void }) {
   const admin = (el: ReactElement) => <RequireAdmin role={role}>{el}</RequireAdmin>;
   return (
@@ -100,8 +82,6 @@ export function App() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  // Any 401 from anywhere in the app drops us back to the login screen instead
-  // of leaving a half-dead UI polling a dead session.
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setCsrf(null);
@@ -111,7 +91,7 @@ export function App() {
   }, []);
 
   const logout = useCallback(async () => {
-    try { await apiSend("/api/auth/logout", "POST"); } catch { /* session may already be gone */ }
+    try { await apiSend("/api/auth/logout", "POST"); } catch {  }
     setCsrf(null);
     resetCache();
     await refresh();

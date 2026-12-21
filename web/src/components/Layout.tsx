@@ -1,8 +1,3 @@
-/**
- * App shell: persistent sidebar + sticky header, off-canvas drawer on narrow
- * screens. Navigation is real `<NavLink>`s, so every view is a deep link and
- * keyboard/browser navigation works without any custom handling.
- */
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./ErrorBoundary.js";
@@ -13,11 +8,9 @@ import { speed } from "../lib/format.js";
 
 interface NavItem {
   to: string; label: string; icon: IconName; end?: boolean; adminOnly?: boolean;
-  /** Which admin attention count (GET /api/attention) shows as a badge on this link. */
   badge?: keyof Attention;
 }
 
-/** What waits for the admin: member requests (Activity) and finished downloads to approve (Imports). */
 export interface Attention { requests: number; imports: number }
 
 export const NAV: Array<{ group: string; primary?: boolean; items: NavItem[] }> = [
@@ -50,13 +43,11 @@ export const NAV: Array<{ group: string; primary?: boolean; items: NavItem[] }> 
   },
 ];
 
-/** Pages that are no longer in the nav but keep working, so bookmarks survive. */
 const LEGACY_TITLES: Record<string, string> = {
   "/dashboard": "Dashboard", "/books": "Books", "/audiobooks": "Audiobooks", "/catalogue": "Discover",
   "/search": "Search indexers",
 };
 
-/** Route → header title. Falls back to the nav label lookup. */
 export function titleForPath(pathname: string): string {
   for (const g of NAV) {
     for (const item of g.items) {
@@ -77,7 +68,6 @@ export function Layout({ onLogout, role }: { onLogout: () => void; role: "admin"
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.adminOnly || role === "admin") }))
     .filter((g) => g.items.length > 0);
 
-  // Close the drawer on navigation, and on Escape.
   useEffect(() => { setNavOpen(false); }, [location.pathname]);
   useEffect(() => {
     if (!navOpen) return;
@@ -88,12 +78,9 @@ export function Layout({ onLogout, role }: { onLogout: () => void; role: "admin"
 
   const primary = visibleNav.find((g) => g.primary)?.items ?? [];
 
-  // Global transfer readout. Shares the Transfers page's cache entry, and stays
-  // hidden when qBittorrent isn't configured or the route isn't there yet.
   const transfer = usePolled<TransferSummary>("/api/downloads", 15000);
   const t = transfer.data?.transfer;
 
-  // Admin badges: requests waiting in Activity, imports waiting to be approved.
   const attention = usePolled<Attention>(role === "admin" ? "/api/attention" : null, 30000);
   const countOf = (item: NavItem) => (item.badge && attention.data ? attention.data[item.badge] : 0);
   const Count = ({ item }: { item: NavItem }) => {
@@ -160,15 +147,14 @@ export function Layout({ onLogout, role }: { onLogout: () => void; role: "admin"
           )}
         </header>
         <main className="content">
-          {/* Keyed on the path so navigating away clears a failed render, and so
-              the boundary is scoped to one page rather than the whole session. */}
+          {}
           <ErrorBoundary key={location.pathname}>
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
 
-      {/* Phone only (CSS): the primary pages one tap away. Admins reach the rest through the menu. */}
+      {}
       <nav className="tabbar" aria-label="Primary">
         {primary.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `tab-link${isActive ? " active" : ""}`}>

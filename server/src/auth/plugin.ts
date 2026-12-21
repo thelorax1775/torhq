@@ -7,12 +7,6 @@ declare module "fastify" {
   }
 }
 
-/**
- * Attaches session (if any) to the request, and exposes guards:
- *  - requireAuth: 401 if no valid session
- *  - requireAdmin: 401 with no session, 403 if the session isn't an admin
- *  - requireCsrf: double-submit CSRF check for mutating requests
- */
 export async function authPlugin(app: FastifyInstance): Promise<void> {
   app.decorateRequest("session", undefined);
 

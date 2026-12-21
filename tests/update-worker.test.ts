@@ -6,10 +6,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/**
- * deploy/updater/update-worker.mjs, run as a child process against a throwaway
- * origin repo + clone inside a temp dir. Nothing outside the temp dir is touched.
- */
 const WORKER = resolve(__dirname, "..", "deploy", "updater", "update-worker.mjs");
 const roots: string[] = [];
 afterAll(() => { for (const d of roots) rmSync(d, { recursive: true, force: true }); });
@@ -63,7 +59,6 @@ function setup(opts: Opts = {}) {
       server: { version: "1.0.0" },
     },
   }));
-  // Stub backup: records the HEAD it saw, so we can tell it ran before the pull.
   write("scripts/backup.sh", `#!/bin/bash\ngit rev-parse HEAD > ${marks}/backup\n`);
   write("file.txt", "one\n");
   sh(seed, "git", ["add", "-A"]);
@@ -74,7 +69,6 @@ function setup(opts: Opts = {}) {
   const envFile = join(root, "torhq.env");
   writeFileSync(envFile, `TORHQ_DATA_DIR=${data}\nTORHQ_PORT=1\n`);
 
-  // `take` creates this directory on a real install; the other phases assume it exists.
   const update = join(data, "update");
   mkdirSync(update, { recursive: true });
   const api = {
@@ -86,7 +80,6 @@ function setup(opts: Opts = {}) {
     requestPath: join(update, "request"),
     head: (dir = app) => sh(dir, "git", ["rev-parse", "HEAD"]),
     originHead: () => sh(root, "git", ["--git-dir", origin, "rev-parse", "main"]),
-    /** Commit on origin (via the seed clone). */
     pushToOrigin(subject: string) {
       writeFileSync(join(seed, "file.txt"), `${subject}\n`);
       sh(seed, "git", ["commit", "-q", "-am", subject]);
@@ -136,7 +129,7 @@ describe("deploy/updater/update-worker.mjs", () => {
     const s = t.status();
     expect(s).toMatchObject({ state: "done", behind: 2, diverged: false });
     expect(s.commits.map((c: { subject: string }) => c.subject).sort()).toEqual(["add widget", "fix widget"]);
-    expect(t.head()).not.toBe(t.originHead()); // check never moves HEAD
+    expect(t.head()).not.toBe(t.originHead());
   });
 
   it("check: up to date", () => {
@@ -163,7 +156,6 @@ describe("deploy/updater/update-worker.mjs", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(t.head()).toBe(t.originHead());
     for (const m of ["backup", "build", "migrate"]) expect(existsSync(t.mark(m)), m).toBe(true);
-    // backup saw the old HEAD (ran before the pull); build and migrate saw the new one
     expect(readFileSync(t.mark("backup"), "utf8").trim()).toBe(before);
     expect(readFileSync(t.mark("build"), "utf8").trim()).toBe(t.originHead());
     expect(readFileSync(t.mark("migrate"), "utf8").trim()).toBe(t.originHead());
@@ -233,13 +225,10 @@ describe("deploy/updater/update-worker.mjs", () => {
     expect(r.status).not.toBe(0);
     const s = t.status();
     expect(s.state).toBe("failed");
-    // Original error
     expect(s.message).toContain("build failed (exit 1)");
-    // Admin warning about rebuild failure - exact sentence from the card
     expect(s.message).toContain(
       "The previous version was restored but could not be rebuilt, so TorHQ will not start after its next restart. Run npm ci and npm run build in the app folder by hand."
     );
-    // Path follows the sentence
     expect(s.message).toContain("App folder:");
   });
 
@@ -247,8 +236,6 @@ describe("deploy/updater/update-worker.mjs", () => {
     const t = setup({ buildFails: false });
     const before = t.head();
 
-    // Push a commit to origin with a build that fails AND creates a stale index.lock
-    // This will cause the rollback's git reset --hard to fail
     writeFileSync(join(t.root, "seed/package.json"), JSON.stringify({
       name: "fake-torhq", version: "1.0.0", private: true, workspaces: ["server"],
       scripts: { build: `touch ${t.app}/.git/index.lock && exit 1` },
@@ -257,17 +244,13 @@ describe("deploy/updater/update-worker.mjs", () => {
     sh(t.root, "git", ["-C", join(t.root, "seed"), "commit", "-q", "-m", "failing build with index lock"]);
     sh(t.root, "git", ["-C", join(t.root, "seed"), "push", "-q", "origin", "main"]);
 
-    // Run apply - build fails, rollback tries to reset but index.lock blocks it
     const r = t.run("apply");
 
-    // The test MUST fail on origin/main's worker - the reset failure should be caught
     expect(r.status).not.toBe(0);
     const s = t.status();
     expect(s.state).toBe("failed");
-    // Message should contain the original error, "restore", the short sha, and "by hand"
     expect(s.message).toContain("build failed (exit 1)");
     expect(s.message).toContain("restore");
-    // The previous commit's short sha (the one we were trying to rollback to)
     expect(s.message).toContain(before.slice(0, 7));
     expect(s.message).toContain("by hand");
   });
@@ -276,7 +259,6 @@ describe("deploy/updater/update-worker.mjs", () => {
     const t = setup({ buildFails: false });
     const before = t.head();
 
-    // Push a commit to origin with build: exit 1, while initial commit builds fine
     writeFileSync(join(t.root, "seed/package.json"), JSON.stringify({
       name: "fake-torhq", version: "1.0.0", private: true, workspaces: ["server"],
       scripts: { build: "exit 1" },
@@ -290,7 +272,6 @@ describe("deploy/updater/update-worker.mjs", () => {
     expect(t.head()).toBe(before);
     const s = t.status();
     expect(s.state).toBe("failed");
-    // Should NOT contain the rebuild warning
     expect(s.message).not.toContain("could not be rebuilt");
   });
 
@@ -341,7 +322,6 @@ describe("deploy/updater/update-worker.mjs", () => {
     try {
       const port = (server.address() as AddressInfo).port;
       writeFileSync(t.envFile, `TORHQ_DATA_DIR=${t.data}\nTORHQ_HOST=127.0.0.1\nTORHQ_PORT=${port}\n`);
-      // async spawn so this process's event loop can serve /health
       const child = spawn("node", [WORKER, "finish"], { env: t.env(), stdio: "ignore" });
       const code = await new Promise<number | null>((done) => child.on("close", done));
       expect(code).toBe(0);

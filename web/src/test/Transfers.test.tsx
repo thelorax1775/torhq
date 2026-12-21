@@ -64,11 +64,9 @@ describe("Transfers", () => {
     expect(sk).toHaveTextContent("Soulseek");
     expect(sk).toHaveTextContent("2 files from peer1");
     expect(within(sk).getByRole("link", { name: "OK Computer" })).toHaveAttribute("href", "/activity?item=slskd%3Apeer1");
-    // Plain column names; no qBittorrent categories on the default view.
     const head = within(screen.getByRole("table", { name: "Transfers" })).getAllByRole("columnheader").map((h) => h.textContent);
     expect(head.slice(0, 6)).toEqual(["Name", "From", "Status", "Progress", "Size", "Time left"]);
     expect(screen.queryByText("torhq-games")).toBeNull();
-    // A service that is simply not set up is a quiet note, not a warning.
     expect(screen.getByText(/Not set up, so not shown: Lidarr/)).toBeInTheDocument();
   });
 

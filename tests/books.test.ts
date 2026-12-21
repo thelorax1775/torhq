@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 
-// Mocked Prowlarr + qBittorrent behind the adapter registry: the routes and the
-// wanted-item state machine are under test, nothing touches the network.
 const { getAdapter } = vi.hoisted(() => ({ getAdapter: vi.fn() }));
 vi.mock("../server/src/adapters/registry.js", () => ({
   getAdapter,
@@ -41,7 +39,7 @@ describe("ranking", () => {
     expect(detectFormat("Dune.AZW3")).toBe("azw3");
     expect(detectFormat("Dune pdf, mobi, epub pack")).toBe("epub");
     expect(detectFormat("Dune (2021) 1080p")).toBeNull();
-    expect(detectFormat("Dune epubs")).toBeNull(); // a word, not a format
+    expect(detectFormat("Dune epubs")).toBeNull();
   });
 
   it("ranks epub > azw3 > mobi > pdf, then seeders; dead or usenet releases drop down or out", () => {
@@ -234,7 +232,7 @@ describe("books flow: request -> grab -> download -> preview -> approve", () => 
     const r = await post(`/api/books/wanted/${id}/search`, adminCookie, adminCsrf);
     expect(r.statusCode).toBe(200);
     expect(adapters.prowlarr.search).toHaveBeenCalledWith("Dune Frank Herbert", { categories: [7000, 7020, 8000] });
-    expect(r.json().releases.map((x: any) => x.guid)).toEqual(["epub", "pdf"]); // epub beats a better-seeded pdf
+    expect(r.json().releases.map((x: any) => x.guid)).toEqual(["epub", "pdf"]);
     expect(r.json().bestGuid).toBe("epub");
   });
 
@@ -273,10 +271,10 @@ describe("books flow: request -> grab -> download -> preview -> approve", () => 
     };
     const a = mk("a", "Dune-A", 1);
     torrents = [{ ...a, state: "downloading", progress: 0.2 }];
-    await reconcile(); // pins A's hash
+    await reconcile();
     expect(getWanted(id)!.torrentHash).toBe("a".repeat(40));
 
-    await grab(id); // re-grab B while A is still listed
+    await grab(id);
     expect(getWanted(id)).toMatchObject({ status: "grabbed", torrentHash: null, previewJson: null });
     const b = mk("b", "Dune-B", 2);
     torrents = [a, b];
@@ -296,7 +294,6 @@ describe("books flow: request -> grab -> download -> preview -> approve", () => 
     const id = await request();
     await grab(id);
 
-    // still downloading: no preview
     torrents = [{
       hash: "h".repeat(40), name: "Dune", category: "torhq-books", state: "downloading", progress: 0.4,
       savePath: join(root, "downloads/torhq-books"), contentPath: join(root, "downloads/torhq-books/Dune"), tags: [tagFor(id)], addedOn: 1,
@@ -310,15 +307,12 @@ describe("books flow: request -> grab -> download -> preview -> approve", () => 
     expect(w).toMatchObject({ status: "ready", libraryKey: "kavita-books", sourcePath: src });
     expect(JSON.parse(w.previewJson!)).toMatchObject({ destPath: join(root, "library/books/Dune - Frank Herbert"), importMode: "move" });
 
-    // The preview exists; the library and the download are exactly as they were.
     expect(ls(join(root, "library/books"))).toEqual([]);
     expect(existsSync(join(src, "Dune.epub"))).toBe(true);
     expect(getDb().select().from(jobs).all()).toHaveLength(0);
-    // Running the reconciler again changes nothing either.
     await reconcile();
     expect(getDb().select().from(jobs).all()).toHaveLength(0);
 
-    // The admin sees the preview; the member sees the status but no path.
     const adminView = (await app.inject({ method: "GET", url: "/api/books/wanted", headers: h(adminCookie) })).json().items[0];
     expect(adminView.status).toBe("ready");
     expect(adminView.preview.destPath).toContain("library/books");
@@ -326,13 +320,12 @@ describe("books flow: request -> grab -> download -> preview -> approve", () => 
     expect(memberView.status).toBe("ready");
     expect(JSON.stringify(memberView)).not.toContain(root);
 
-    // Approve queues the normal intake job; only the worker moves files.
     expect((await post(`/api/books/wanted/${id}/approve`, adminCookie, adminCsrf)).statusCode).toBe(200);
     expect(getWanted(id)!.status).toBe("importing");
     expect(ls(join(root, "library/books"))).toEqual([]);
     await new Worker([root], Buffer.alloc(32)).tick();
     expect(ls(join(root, "library/books"))).toEqual(["Dune - Frank Herbert"]);
-    expect(existsSync(src)).toBe(false); // move mode consumed the download
+    expect(existsSync(src)).toBe(false);
 
     await reconcile();
     expect(getWanted(id)!.status).toBe("imported");

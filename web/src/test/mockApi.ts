@@ -1,9 +1,3 @@
-/**
- * Fake `fetch` for component tests. Routes are keyed "METHOD /api/path"
- * (a bare "/api/path" means GET); a value is either a JSON body, a
- * `{ status, body }` pair, or a function of the request. Unmatched /api calls
- * answer 404 and are recorded, so a test can assert what the UI asked for.
- */
 import { vi } from "vitest";
 
 export interface MockRequest { method: string; path: string; body: unknown; headers: Record<string, string> }
@@ -21,7 +15,7 @@ export function mockApi(routes: MockRoutes) {
     const url = new URL(String(input), "http://localhost");
     const method = (init.method ?? "GET").toUpperCase();
     let body: unknown = init.body;
-    if (typeof body === "string") { try { body = JSON.parse(body); } catch { /* keep raw */ } }
+    if (typeof body === "string") { try { body = JSON.parse(body); } catch {  } }
     const req: MockRequest = {
       method, path: url.pathname, body,
       headers: Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>)),

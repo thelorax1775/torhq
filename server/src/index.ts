@@ -18,16 +18,12 @@ async function main(): Promise<void> {
   const ctx = makeContext(env);
   const app = await buildApp(ctx);
 
-  // Background intake worker.
   const worker = new Worker(env.approvedRoots, ctx.masterKey);
   worker.start();
 
-  // Periodic session cleanup.
   const cleanup = setInterval(() => purgeExpiredSessions(), 60 * 60 * 1000);
   cleanup.unref?.();
 
-  // Books: turn finished `torhq-books` downloads into intake previews. Read-only
-  // until an admin approves; see lib/wanted.ts.
   let reconciling = false;
   const books = setInterval(() => {
     if (reconciling) return;

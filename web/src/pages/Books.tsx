@@ -1,13 +1,3 @@
-/**
- * Books — the one kind with no *arr, so TorHQ's own intake owns it.
- *
- * Everyone: search for a book and ask for it, and watch the state of their own
- * requests. Admin: the same page shows every request; pick a release (best match
- * pre-selected), watch it download, and approve the import preview with one
- * click. Nothing is moved until that click — the preview is a dry run.
- *
- * Backed by `/api/hub/search` (Open Library + "do we have it") and `/api/books/*`.
- */
 import { useEffect, useState } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -239,7 +229,6 @@ function ReleasePicker({ item, flow, onClose }: { item: Wanted; flow: Flow; onCl
     }),
     { invalidates: [`${flow.base}/wanted`] },
   );
-  // Search once when the dialog opens; the best match comes back pre-selected.
   useEffect(() => {
     let live = true;
     void search.run().then((r) => { if (live && r.ok) setChosen(r.data.bestGuid); });

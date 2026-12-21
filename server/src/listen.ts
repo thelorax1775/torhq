@@ -1,14 +1,6 @@
 import os from "node:os";
 import type { FastifyInstance } from "fastify";
 
-/**
- * Start listening. Fastify 5 calls `os.networkInterfaces()` when bound to
- * 0.0.0.0 just to log the addresses. Under a systemd unit whose
- * RestrictAddressFamilies lacks AF_NETLINK (every install made before that was
- * added) the call throws ERR_SYSTEM_ERROR (errno 97) inside the 'listening'
- * handler, which crashes the process. The addresses are only logged, so for the
- * duration of listen() a failing call returns {} and is reported once.
- */
 export async function startListening(
   app: FastifyInstance,
   host: string,

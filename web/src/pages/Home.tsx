@@ -1,17 +1,3 @@
-/**
- * Home — the search hub (docs/vision.md).
- *
- * One box over every kind of media, a grid of what was found with its status,
- * and a detail sheet with exactly one primary action: Add (admin) or Request
- * (member). Advanced choices sit behind "Options".
- *
- * Adding reuses the existing server flows and never picks a release itself:
- *   admin  -> /api/acquire/prepare (adds to the *arr) -> /api/acquire/auto-search
- *             (the *arr's own automatic search grabs by itself)
- *   member -> /api/requests/<route> (adds monitored and lets the *arr search)
- * "Choose release" (admin, under Options) adds the title to its *arr without a
- * search and lets the admin pick the exact release (components/ChooseRelease).
- */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiSend } from "../lib/api.js";
@@ -68,12 +54,10 @@ const STATUS_BADGE: Partial<Record<Status, { tone: Tone; label: string }>> = {
   missing: { tone: "warn", label: "Missing" },
 };
 
-/** The lookup term that finds exactly this title in its *arr (same shape the server resolves hub ids with). */
 function lookupTerm(r: Pick<HubResult, "kind" | "id">): string {
   return r.kind === "music" ? `lidarr:${r.id.replace(/^mbid:/, "")}` : r.id;
 }
 
-/** Why a result has no add action, in words. Null when it can be added. */
 function blockedReason(r: HubResult): string | null {
   if (r.status === "available") return "Already available";
   if (r.status === "downloading") return "Already downloading";
@@ -109,7 +93,6 @@ function StatusBadge({ status }: { status: Status }) {
 
 export interface Toast { id: number; message: string }
 
-/** The confirmation after an add or request, with the way to Activity. Auto-dismisses. */
 export function useAddedToast() {
   const [toast, setToast] = useState<Toast | null>(null);
   useEffect(() => {
@@ -141,7 +124,6 @@ export function Home({ role }: { role: "admin" | "member" | null }) {
     [params],
   );
 
-  // The box is local state so typing never fights the URL; the URL follows after a pause.
   const [text, setText] = useState(urlQ);
   useEffect(() => { setText(urlQ); }, [urlQ]);
   useEffect(() => {
@@ -172,7 +154,6 @@ export function Home({ role }: { role: "admin" | "member" | null }) {
     : null;
   const search = usePolled<SearchResponse>(path);
 
-  // Status changes made here show immediately, before any refetch.
   const [overrides, setOverrides] = useState<Record<string, Status>>({});
   const keyOf = (r: Pick<HubResult, "kind" | "id">) => `${r.kind}:${r.id}`;
   const withOverride = (r: HubResult): HubResult => {
@@ -303,7 +284,6 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
   const route = ARR_ROUTE[result.kind];
   const arrOwned = route !== undefined;
 
-  // Admins pick from the *arr's real lists; members only get the quality profile.
   const adminOpts = usePolled<{ services: DefaultsEntry[] }>(isAdmin && showOptions && arrOwned ? "/api/acquire/defaults" : null);
   const memberOpts = usePolled<MemberOptions>(!isAdmin && showOptions && route ? `/api/requests/${route}/options` : null);
   const entry = adminOpts.data?.services.find((s) => s.service === result.owner);
@@ -319,7 +299,6 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
   const isBook = result.kind === "book" || result.kind === "audiobook";
   const booksBase = result.kind === "audiobook" ? "/api/audiobooks" : "/api/books";
   const booksPage = result.kind === "audiobook" ? "/audiobooks" : "/books";
-  // A downloaded book waits for one click; the hub shows that click for admins.
   const wantedQ = usePolled<{ items: Array<{ id: string; externalId: string | null; status: string }> }>(
     isAdmin && isBook && (result.status === "downloading" || result.status === "requested") ? `${booksBase}/wanted` : null,
   );
@@ -348,7 +327,6 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
         title: result.title,
         externalId: /^\d{1,12}$/.test(result.id) ? result.id : undefined,
       });
-      // An admin's own add needs no second OK: grab the best release now.
       if (isAdmin) await apiSend(`/api/requests/pending/${req.item.id}/approve`, "POST");
       return;
     }
@@ -360,7 +338,6 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
         qualityProfileId: quality === "" ? undefined : quality,
         metadataProfileId: result.kind === "music" && metaProfile !== "" ? metaProfile : undefined,
       });
-      // The title is now in its *arr; from here the *arr searches and grabs by itself.
       await apiSend("/api/acquire/auto-search", "POST", { service: prepared.service, id: prepared.id });
       return;
     }
@@ -380,7 +357,7 @@ export function DetailSheet({ result, isAdmin, onClose, onAdded }: {
     const r = await add.run();
     if (r.ok && isBook) {
       onAdded(result, "requested", isAdmin ? `Requested "${result.title}".` : `Requested "${result.title}". An admin will pick a release.`);
-      if (isAdmin) navigate(booksPage); // the release picker lives there
+      if (isAdmin) navigate(booksPage);
       return;
     }
     if (r.ok && result.kind === "game") {

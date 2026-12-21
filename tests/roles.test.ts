@@ -83,9 +83,9 @@ describe("destroySessionsForUser", () => {
     destroySessionsForUser(a.id);
 
     const ra = await app.inject({ method: "GET", url: "/admin-only", headers: { cookie: `${SESSION_COOKIE}=${sa.sessionId}` } });
-    expect(ra.statusCode).toBe(401); // session gone entirely, not just under-privileged
+    expect(ra.statusCode).toBe(401);
 
     const rb = await app.inject({ method: "GET", url: "/admin-only", headers: { cookie: `${SESSION_COOKIE}=${sb.sessionId}` } });
-    expect(rb.statusCode).toBe(403); // b's session still exists, just not admin
+    expect(rb.statusCode).toBe(403);
   });
 });

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { initDb, getRaw } from "../server/src/db/index.js";
 import { runMigrations, appliedVersions } from "../server/src/db/migrate.js";
 
-/** Every migration version that ships today; extend when adding a migration. */
 const ALL_VERSIONS = [1, 2, 3];
 
 const dirs: string[] = [];
@@ -46,8 +45,6 @@ describe("forward-only migrations", () => {
 
   it("records the baseline on a legacy DB (tables already present, no schema_migrations) without data loss", () => {
     freshDb();
-    // Simulate a database deployed before schema_migrations existed: the tables
-    // are already there (from the old CREATE IF NOT EXISTS bootstrap) and hold data.
     const db = getRaw();
     db.exec(`CREATE TABLE users (
       id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
@@ -58,10 +55,8 @@ describe("forward-only migrations", () => {
     runMigrations();
 
     expect(appliedVersions()).toEqual(ALL_VERSIONS);
-    // Pre-existing data survives (the baseline used IF NOT EXISTS, no rewrite).
     const user = db.prepare("SELECT username FROM users").get() as { username: string };
     expect(user.username).toBe("legacy-admin");
-    // And the rest of the baseline tables now exist too.
     expect(tableExists("jobs")).toBe(true);
   });
 });
@@ -72,8 +67,6 @@ describe("v2 — libraries.import_mode", () => {
     runMigrations();
     expect(columns("libraries")).toContain("import_mode");
 
-    // A row written without naming the column must not silently become a
-    // hardlink import: that would change whether the source gets deleted.
     getRaw().prepare(`INSERT INTO libraries (key, label, kind, target_service, dest_path, staging_path)
       VALUES ('legacy', 'Legacy', 'books', 'kavita', '/d', '/s')`).run();
     const row = getRaw().prepare("SELECT import_mode FROM libraries WHERE key='legacy'").get() as { import_mode: string };

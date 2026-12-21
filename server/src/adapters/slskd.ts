@@ -1,11 +1,6 @@
 import { httpJson } from "./http.js";
 import type { AdapterConfig, HealthResult, ServiceAdapter } from "./types.js";
 
-/**
- * slskd (Soulseek daemon) API. FUNCTIONAL: health + recent/active downloads.
- * Completed downloads are also delivered via the /webhooks/slskd endpoint,
- * which enqueues a manual-intake job routed to the Navidrome music library.
- */
 export class SlskdAdapter implements ServiceAdapter {
   readonly kind = "slskd";
   readonly status = "functional" as const;
@@ -16,9 +11,6 @@ export class SlskdAdapter implements ServiceAdapter {
     const start = Date.now();
     try {
       const v = await httpJson<any>(this.cfg.baseUrl, "/api/v0/application", { headers: this.hdr() });
-      // slskd used to report a bare version string; 0.25 returns an object
-      // ({ full, current, latest, ... }). Pick the readable field rather than
-      // handing the caller something that is not a string.
       const ver = v?.version;
       const version = typeof ver === "string" ? ver : (ver?.current ?? ver?.full);
       return { healthy: true, version, latencyMs: Date.now() - start };
@@ -27,7 +19,6 @@ export class SlskdAdapter implements ServiceAdapter {
     }
   }
 
-  /** Active + recent downloads grouped by user. */
   async downloads(): Promise<Array<{ username: string; files: Array<{ filename: string; state: string; percentComplete: number }> }>> {
     const list = await httpJson<any[]>(this.cfg.baseUrl, "/api/v0/transfers/downloads", { headers: this.hdr() });
     return (list ?? []).map((u) => ({

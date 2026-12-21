@@ -1,12 +1,3 @@
-/**
- * Settings — the things that belong to this browser and this deployment, as
- * opposed to the media stack itself.
- *
- * Connections live on Services, storage on Mounts; this page deliberately holds
- * only what neither of those owns: display preferences (local, no server round
- * trip) and read-only facts about the running instance, including the approved
- * roots that bound every path TorHQ will accept.
- */
 import { useEffect, useState } from "react";
 import { usePolled, setPollRate } from "../lib/usePolled.js";
 import { applyPrefs, loadPrefs, savePrefs, type Prefs, type Theme } from "../lib/prefs.js";
@@ -31,7 +22,6 @@ const RATE_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 10, label: "Minimal (wall display)" },
 ];
 
-/** Uptime as the largest two units that are non-zero. */
 function uptime(seconds: number): string {
   const d = Math.floor(seconds / 86400);
   const h = Math.floor((seconds % 86400) / 3600);
@@ -46,7 +36,6 @@ export function Settings() {
   const roots = usePolled<RootsResponse>("/api/config/roots");
   const health = usePolled<HealthResponse>("/health", 60000);
 
-  // One effect owns persistence and application, so the two can never disagree.
   useEffect(() => {
     savePrefs(prefs);
     applyPrefs(prefs, setPollRate);

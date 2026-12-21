@@ -6,7 +6,6 @@ import { jobActivity } from "../lib/activity.js";
 import { PathValidationError } from "../security/paths.js";
 import type { AppContext } from "../lib/context.js";
 
-/** Job statuses the queue actually uses; anything else is a typo, not a filter. */
 const JOB_STATUSES = ["queued", "running", "completed", "failed", "dead"] as const;
 
 const JobListQuery = z.object({
@@ -25,7 +24,6 @@ const IntakeInput = z.object({
 export function jobRoutes(app: FastifyInstance, ctx: AppContext): void {
   const guard = { preHandler: [app.requireAuth, app.requireAdmin, app.requireCsrf] };
 
-  // Dry-run preview before committing an intake.
   app.post("/api/intake/preview", guard, async (req, reply) => {
     const body = IntakeInput.parse(req.body);
     try {
@@ -37,11 +35,9 @@ export function jobRoutes(app: FastifyInstance, ctx: AppContext): void {
     }
   });
 
-  // Enqueue the intake job (durable + idempotent).
   app.post("/api/intake", guard, async (req, reply) => {
     const body = IntakeInput.parse(req.body);
     try {
-      // Validate up front so obviously-bad requests fail fast (not just in worker).
       await previewIntake(body as IntakePayload, ctx.env.approvedRoots);
     } catch (e) {
       const code = e instanceof PathValidationError ? 400 : 422;

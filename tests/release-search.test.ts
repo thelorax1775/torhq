@@ -11,7 +11,6 @@ function release(over: Partial<ArrRelease> = {}): ArrRelease {
   };
 }
 
-/** Let the detached promise inside startSearch settle. */
 const settle = () => new Promise((r) => setImmediate(r));
 
 beforeEach(() => resetSearches());
@@ -22,7 +21,6 @@ describe("release search jobs", () => {
     let finish: (r: ArrRelease[]) => void = () => {};
     const job = startSearch("radarr", "Endgame", () => new Promise((res) => { finish = res; }));
 
-    // The whole point: the caller gets a token while the *arr is still working.
     expect(job.status).toBe("running");
     expect(viewOf(job).releases).toBeNull();
 
@@ -56,8 +54,6 @@ describe("release search jobs", () => {
       release({ guid: "ok-high", seeders: 100 }),
     ]);
     await settle();
-    // A release the profile refused must never outrank one it would have taken,
-    // however well seeded it is.
     expect(viewOf(getSearch(job.id)!).releases!.map((r) => r.guid))
       .toEqual(["ok-high", "ok-low", "rejected-high"]);
   });
@@ -77,7 +73,7 @@ describe("release search jobs", () => {
 
   it("fails a search that never came back rather than leaving it running forever", async () => {
     vi.useFakeTimers();
-    const job = startSearch("radarr", "hung", () => new Promise(() => {})); // never settles
+    const job = startSearch("radarr", "hung", () => new Promise(() => {}));
     vi.setSystemTime(Date.now() + 6 * 60 * 1000);
     const found = getSearch(job.id)!;
     expect(found.status).toBe("error");

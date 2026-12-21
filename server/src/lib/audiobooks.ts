@@ -1,15 +1,9 @@
 import type { ProwlarrRelease } from "../adapters/prowlarr.js";
 import { titleMatches } from "./books.js";
 
-/**
- * Audiobook release ranking. Pure, no I/O. Prowlarr's newznab category for
- * audiobooks is 3030 (Audio/Audiobook).
- */
 export const AUDIOBOOK_CATEGORIES = [3030] as const;
-/** The qBittorrent category every audiobook grab is tagged with. */
 export const AUDIOBOOKS_QB_CATEGORY = "torhq-audiobooks";
 
-/** Best first: one m4b file beats a folder of mp3s; unknown ranks last. */
 export const AUDIO_FORMATS = ["m4b", "m4a", "mp3", "flac", "ogg"] as const;
 export type AudioFormat = (typeof AUDIO_FORMATS)[number];
 
@@ -35,7 +29,6 @@ export interface RankedAudiobookRelease {
   alive: boolean;
 }
 
-/** Matches the title, then seeded, then m4b > m4a > mp3 > flac > ogg > unknown, then seeders. Usenet is dropped. */
 export function rankAudiobookReleases(releases: ProwlarrRelease[], want: { title: string }): RankedAudiobookRelease[] {
   const rank = (f: AudioFormat | null) => (f === null ? AUDIO_FORMATS.length : AUDIO_FORMATS.indexOf(f));
   return releases

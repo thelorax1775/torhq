@@ -1,6 +1,3 @@
-// Pins behaviour a Fastify / @fastify/static / @fastify/cookie / rate-limit
-// major upgrade could change silently: route matching, static-file confinement,
-// session cookie flags and the login throttle.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,8 +17,6 @@ let app: FastifyInstance;
 let dataDir: string;
 
 beforeAll(async () => {
-  // buildApp serves web/dist only when it exists; make sure it does. If there
-  // is no build, create a minimal one and remove it afterwards.
   if (!existsSync(webDist)) {
     mkdirSync(join(webDist, "assets"), { recursive: true });
     writeFileSync(join(webDist, "index.html"), "<!doctype html><title>TorHQ</title><div id=root></div>");
@@ -45,8 +40,6 @@ afterAll(async () => {
   if (createdDist) rmSync(webDist, { recursive: true, force: true });
 });
 
-// 403 is accepted: @fastify/static 10 answers a path with an empty segment
-// (/api//services) with 403 where v7 gave 404. Either way no service data.
 describe("unauthenticated access to the services route", () => {
   for (const url of ["/api/services", "/api//services", "/api/services/", "/API/services", "/api/%73ervices"]) {
     it(`${url} never returns service data`, async () => {
@@ -93,7 +86,6 @@ describe("session cookie and login throttle", () => {
 
   it("answers the eleventh login attempt within a minute with 429", async () => {
     const codes: number[] = [];
-    // the previous test already used one attempt from the same client + register
     const fresh = await buildFresh();
     try {
       for (let i = 0; i < 11; i++) {

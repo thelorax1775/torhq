@@ -3,7 +3,6 @@ import { logActivity } from "../lib/activity.js";
 import { readUpdateView, requestUpdate, type UpdateAction } from "../lib/updater.js";
 import type { AppContext } from "../lib/context.js";
 
-/** Admin-only: inspect and trigger the GitHub self-update (see lib/updater.ts). */
 export function updateRoutes(app: FastifyInstance, ctx: AppContext): void {
   const dataDir = ctx.env.TORHQ_DATA_DIR;
   const unit = ctx.env.TORHQ_UPDATE_UNIT;

@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock the adapter HTTP client so Prowlarr's responses are driven from the test
-// and the exact request TorHQ would send can be asserted — no network.
 const { httpJson } = vi.hoisted(() => ({ httpJson: vi.fn() }));
 vi.mock("../server/src/adapters/http.js", () => ({
   httpJson,
@@ -14,7 +12,6 @@ const { ProwlarrAdapter, normalizeReleases, normalizeIndexer, sortBySeeders, par
 
 const cfg = { baseUrl: "http://prowlarr:9696", secret: "PROWLARRKEY" };
 
-/** Structurally faithful Prowlarr v1 release resources (trimmed). */
 const RELEASES = [
   {
     guid: "https://indexer.example/download.php?id=1",
@@ -72,7 +69,6 @@ describe("normalizeReleases", () => {
   });
 
   it("strips the API key out of Prowlarr's download proxy URL", () => {
-    // The raw downloadUrl carries ?apikey=... — that must never reach the browser.
     for (const r of out) {
       expect(r.downloadUrl ?? "").not.toContain("PROWLARRKEY");
     }
@@ -84,7 +80,6 @@ describe("normalizeReleases", () => {
   it("passes a magnet through when the indexer supplies one, and omits it otherwise", () => {
     const magnetish = out.find((r) => r.title.endsWith("720p"))!;
     expect(magnetish.magnetUrl).toMatch(/^magnet:\?xt=urn:btih:/);
-    // Real Prowlarr releases frequently have no magnetUrl at all.
     expect(out.find((r) => r.title.endsWith("2160p"))!.magnetUrl).toBeUndefined();
   });
 
@@ -97,7 +92,7 @@ describe("normalizeReleases", () => {
   it("drops entries that cannot be displayed or grabbed", () => {
     expect(normalizeReleases([
       { indexerId: 1, title: "no guid" },
-      { guid: "g", indexerId: 1 },              // no title
+      { guid: "g", indexerId: 1 },
       { guid: "g", title: "no indexer id" },
       { guid: "g", indexerId: 1, title: "keep me" },
     ])).toHaveLength(1);
@@ -118,9 +113,9 @@ describe("sortBySeeders", () => {
   it("sorts strongest-seeded first and puts unknown swarms last", () => {
     const titles = sortBySeeders(normalizeReleases(RELEASES)).map((r) => r.title);
     expect(titles).toEqual([
-      "Blade Runner 2049 720p",   // 900
-      "Blade Runner 2049 2160p",  // 42
-      "Blade Runner 2049 1080p",  // usenet, null
+      "Blade Runner 2049 720p",
+      "Blade Runner 2049 2160p",
+      "Blade Runner 2049 1080p",
     ]);
   });
 });
@@ -132,7 +127,7 @@ describe("normalizeIndexer", () => {
       capabilities: {
         categories: [
           { id: 2000, name: "Movies", subCategories: [{ id: 2040, name: "Movies/HD", subCategories: [] }] },
-          { id: 2000, name: "Movies", subCategories: [] }, // duplicate parent
+          { id: 2000, name: "Movies", subCategories: [] },
         ],
       },
     });
@@ -195,7 +190,6 @@ describe("grab", () => {
   });
 });
 
-/** Shaped like the live Prowlarr 2.6.5 response for TPB/Knaben (public indexers). */
 const PUBLIC = {
   guid: "magnet:?xt=urn:btih:" + "c".repeat(40) + "&dn=Pride+and+Prejudice",
   indexerId: 7, indexer: "The Pirate Bay", title: "Pride and Prejudice - Jane Austen (LibriVox)",

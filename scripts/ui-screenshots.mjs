@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Screenshot smoke test for the web UI.
- *
- *   CHROMIUM_PATH=/path/to/chrome node scripts/ui-screenshots.mjs [outDir]
- *
- * Needs a built app (`npm run build`). Starts the server against a throwaway
- * data dir and master key, seeds an admin and a member, signs in as each in a
- * real headless Chromium and saves one PNG per routed page at 1280px and 390px:
- *   <outDir>/admin/<page>-1280.png, <outDir>/member/<page>-390.png, ...
- * No external service is configured, so pages show their empty/unconfigured
- * states. Exits non-zero if a page fails to load or logs a page error.
- */
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +16,6 @@ if (!existsSync(join(root, "server/dist/index.js")) || !existsSync(join(root, "w
   console.error("Build first: npm run build"); process.exit(2);
 }
 
-// [path, name, adminOnly]. Keep in step with web/src/App.tsx.
 const PAGES = [
   ["/", "home"], ["/dashboard", "dashboard", true], ["/discover", "discover"], ["/search", "search", true],
   ["/activity", "activity"], ["/activity?view=requests", "activity-requests", true], ["/transfers", "transfers", true],
@@ -62,7 +49,7 @@ mkdirSync(join(tmp, "data"), { recursive: true });
 
 let browser; let failures = 0;
 async function cleanup() {
-  try { await browser?.close(); } catch { /* already gone */ }
+  try { await browser?.close(); } catch {  }
   server.kill("SIGTERM");
   rmSync(tmp, { recursive: true, force: true });
 }
@@ -79,17 +66,15 @@ async function post(path, body, cookie, csrf) {
 
 try {
   for (let i = 0; ; i++) {
-    try { if ((await fetch(`${base}/api/auth/me`)).ok) break; } catch { /* not up yet */ }
+    try { if ((await fetch(`${base}/api/auth/me`)).ok) break; } catch {  }
     if (server.exitCode !== null) throw new Error("server exited during startup");
     if (i > 100) throw new Error("server did not start in 20s");
     await sleep(200);
   }
-  // Seed: first-run register makes the admin; the admin then creates the member.
   const reg = await post("/api/auth/register", ADMIN);
   const { csrfToken } = await reg.json();
   const cookie = reg.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   await post("/api/users", MEMBER, cookie, csrfToken);
-  // One member book request, so Activity's Requests tab and the nav badge have something to show.
   const ml = await post("/api/auth/login", MEMBER);
   const mCookie = ml.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   await post("/api/books/request", { title: "Frankenstein", author: "Mary Shelley" }, mCookie, (await ml.json()).csrfToken);
@@ -114,15 +99,11 @@ try {
     await page.click("button[type=submit]");
     await page.waitForSelector(".shell", { timeout: 15000 });
 
-    // Member sees every non-admin page; admin-only ones bounce to Search,
-    // which is already pictured, so they are skipped to keep names honest.
     const pages = PAGES.filter(([, , adminOnly]) => who === "admin" || !adminOnly);
     for (const [w, h] of VIEWPORTS) {
       await page.setViewport({ width: w, height: h });
       for (const [path, name] of pages) {
         errors.length = 0;
-        // Client-side navigation: full reloads of every page x viewport would
-        // trip the server's global 300 req/min rate limit.
         await page.evaluate((to) => {
           history.pushState({}, "", to);
           window.dispatchEvent(new PopStateEvent("popstate"));

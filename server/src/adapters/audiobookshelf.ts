@@ -3,17 +3,6 @@ import type { AdapterConfig, HealthResult, ServiceAdapter } from "./types.js";
 
 export interface AbsLibrary { id: string; name: string; mediaType: string }
 
-/**
- * Audiobookshelf API. secret = an API token (ABS Settings -> API Keys, or a
- * user token), sent as `Authorization: Bearer`. Health makes an AUTHORISED
- * call (POST /api/authorize) so a wrong or revoked token shows as unhealthy,
- * not just "the server answers".
- *
- * TorHQ only ever reads libraries and asks for a scan; ABS owns its own
- * metadata. Files are placed by TorHQ's previewed intake (Author/Title/).
- * `extra.libraryId` pins the library to search/scan; without it the first
- * book library is used.
- */
 export class AudiobookshelfAdapter implements ServiceAdapter {
   readonly kind = "audiobookshelf";
   readonly status = "functional" as const;
@@ -43,7 +32,6 @@ export class AudiobookshelfAdapter implements ServiceAdapter {
     return (r?.libraries ?? []).map((l) => ({ id: l.id, name: l.name, mediaType: l.mediaType }));
   }
 
-  /** The configured library, else the first one that holds books (not podcasts). */
   async resolveLibraryId(libraryId?: string): Promise<string> {
     const wanted = libraryId ?? this.configuredLibraryId();
     if (wanted) return wanted;
@@ -52,7 +40,6 @@ export class AudiobookshelfAdapter implements ServiceAdapter {
     return lib.id;
   }
 
-  /** Titles the library holds for a search term, as "Title" and "Title Author", for the hub's availability check. */
   async searchTitles(term: string, libraryId?: string): Promise<string[]> {
     const id = await this.resolveLibraryId(libraryId);
     const r = await httpJson<{ book?: Array<{ libraryItem?: { media?: { metadata?: { title?: string; authorName?: string } } } }> }>(
@@ -67,7 +54,6 @@ export class AudiobookshelfAdapter implements ServiceAdapter {
     return out;
   }
 
-  /** Ask ABS to rescan a library (the new folder appears once it finishes). */
   async scanLibrary(libraryId?: string): Promise<void> {
     const id = await this.resolveLibraryId(libraryId);
     await httpJson(this.cfg.baseUrl, `/api/libraries/${encodeURIComponent(id)}/scan`, { method: "POST", headers: this.hdr() });

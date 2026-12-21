@@ -5,10 +5,6 @@ import {
   identifyRelease, cachedIdentify, resetIdentifyCache, plausibleMatch, looksLikeSoftware,
 } from "../server/src/lib/identify.js";
 
-/**
- * A stand-in *arr. Only the two methods the ladder uses are real; anything else
- * being reached is a bug the test should surface as a crash.
- */
 function fakeArr(service: ArrFlavor, opts: {
   parse?: ArrParseResult | null | Error;
   candidates?: Array<{ selectionId: string; title: string; year?: number; alreadyAdded?: boolean }>;
@@ -45,9 +41,6 @@ beforeEach(() => resetIdentifyCache());
 
 describe("the identification ladder", () => {
   it("stops at a library match and never reaches Gemini", async () => {
-    // The whole point of the ladder's ordering: the *arr that will perform the
-    // import has already tied this string to movie 244. Nothing further is
-    // needed, and paying a model to second-guess it would be worse, not better.
     const radarr = fakeArr("radarr", {
       parse: parsed({ service: "radarr", title: "Avengers Endgame", year: 2019, matchedId: 244, matchedTitle: "Avengers: Endgame" }),
     });
@@ -60,7 +53,6 @@ describe("the identification ladder", () => {
     expect(id.libraryId).toBe(244);
     expect(id.confidence).toBe(1);
     expect(gemini.identify).not.toHaveBeenCalled();
-    // No lookup either — there is nothing to look up when it is already there.
     expect(radarr.searchCandidates).not.toHaveBeenCalled();
   });
 
@@ -90,7 +82,6 @@ describe("the identification ladder", () => {
     expect(id.source).toBe("gemini");
     expect(id.service).toBe("radarr");
     expect(id.confidence).toBe(0.82);
-    // Gemini produced a *search term*; the *arr's lookup produced the answer.
     expect(radarr.searchCandidates).toHaveBeenCalledWith("Arrival 2016");
     expect(id.candidates[0].title).toBe("Arrival");
   });
@@ -114,8 +105,6 @@ describe("the identification ladder", () => {
   });
 
   it("treats a Gemini 'unknown' as no answer rather than inventing one", async () => {
-    // parseGuess turns kind:'unknown' into null; the ladder must not then
-    // manufacture a service for it.
     const radarr = fakeArr("radarr", { parse: null });
     const id = await identifyRelease("Some.Linux.ISO", { arrs: { radarr }, gemini: fakeGemini(null) });
     expect(id.source).toBe("none");
@@ -140,7 +129,7 @@ describe("the identification ladder", () => {
     const id = await identifyRelease("Dune.2021", { arrs: { radarr }, gemini: null });
     expect(id.source).toBe("arr-parse");
     expect(id.candidates).toEqual([]);
-    expect(id.confidence).toBeLessThan(0.7); // read, but unconfirmed
+    expect(id.confidence).toBeLessThan(0.7);
     expect(id.detail).toMatch(/lookup returned nothing/i);
   });
 
@@ -163,7 +152,6 @@ describe("the identification cache", () => {
     const deps = { arrs: { radarr }, gemini: null };
     await cachedIdentify("Dune.2021.1080p", deps);
     await cachedIdentify("Dune.2021.1080p", deps);
-    // The point is cost: a second look at the same page must not re-bill.
     expect(radarr.parse).toHaveBeenCalledOnce();
   });
 
@@ -189,8 +177,6 @@ describe("plausibleMatch — a lookup's best effort is not automatically an answ
   });
 
   it("rejects the real over-eager parses found against the live stack", () => {
-    // Sonarr parses ANY string as a series title, so these all arrived looking
-    // like clean answers with a one-click "add to library" button.
     expect(plausibleMatch("Ubuntu", "Rebellion!")).toBe(false);
     expect(plausibleMatch("brba complete", "You Complete Me")).toBe(false);
     expect(plausibleMatch("OK Computer Radiohead", "OK")).toBe(false);
@@ -225,21 +211,17 @@ describe("plausibleMatch — non-Latin scripts", () => {
 
 describe("the ladder does not stop on a parse that matched nothing", () => {
   it("falls through to Gemini when the parse produced no plausible candidate", async () => {
-    // The real "brba" case: Sonarr parses it, its lookup returns an unrelated
-    // show that happens to share one word, and the gate rejects it. Stopping
-    // there would have presented "You Complete Me" as the answer.
     const sonarr = fakeArr("sonarr", {
       parse: parsed({ service: "sonarr", title: "brba complete", seasonNumber: 1 }),
       candidates: [{ selectionId: "tvdb:1", title: "You Complete Me", year: 2023 }],
     });
-    const gemini = fakeGemini(null); // declines rather than guessing at "brba"
+    const gemini = fakeGemini(null);
 
     const id = await identifyRelease("brba complete s01 1080p", { arrs: { sonarr }, gemini });
 
     expect(gemini.identify).toHaveBeenCalledOnce();
     expect(id.source).toBe("none");
     expect(id.candidates).toEqual([]);
-    // The rejected parse survives as context, so the explanation is not a shrug.
     expect(id.detail).toMatch(/brba complete/);
     expect(id.detail).toMatch(/matched nothing/);
   });
@@ -253,7 +235,6 @@ describe("the ladder does not stop on a parse that matched nothing", () => {
       arrs: { lidarr },
       gemini: fakeGemini({ kind: "music", title: "Radiohead", confidence: 0.9 }),
     });
-    // The parse's own term found nothing plausible; Gemini's term did.
     expect(id.source).toBe("gemini");
     expect(id.candidates[0].title).toBe("Radiohead");
   });
@@ -272,20 +253,15 @@ describe("the ladder does not stop on a parse that matched nothing", () => {
 
 describe("looksLikeSoftware — the case string similarity cannot settle", () => {
   it("catches the real one: an *arr claimed a Linux ISO", () => {
-    // Sonarr parses this to "Ubuntu", which is a genuine prefix of the real
-    // series "Ubuntu Jazz Sessions" -- so every similarity rule accepts it.
-    // The evidence is in the release name, not the title.
     expect(looksLikeSoftware("Ubuntu.24.04.LTS.desktop.amd64.iso")).toBe(true);
     expect(looksLikeSoftware("SomeApp-3.2.1-x86_64.AppImage")).toBe(true);
     expect(looksLikeSoftware("Photoshop.2026.setup.exe")).toBe(true);
   });
 
   it("does not catch media, including ISO rips", () => {
-    // .iso is deliberately NOT a marker: DVD and Blu-ray rips use it.
     expect(looksLikeSoftware("The.Matrix.1999.1080p.BluRay.x264-GROUP")).toBe(false);
     expect(looksLikeSoftware("Some.Movie.2001.COMPLETE.BLURAY.iso")).toBe(false);
     expect(looksLikeSoftware("Severance.S02E01.2160p.WEB-DL")).toBe(false);
-    // x264/x265 must not trip the x86_64 alternative.
     expect(looksLikeSoftware("Dune.Part.Two.2024.x265-RARBG")).toBe(false);
   });
 

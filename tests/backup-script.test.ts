@@ -80,16 +80,12 @@ describe("scripts/backup.sh", () => {
   });
 
   it("keeps both backups when two runs land in the same second", () => {
-    // Pin the clock to one second so a collision is deterministic: whatever
-    // argument it is given, `date` answers 20260101-000000.
     const root = mkdtempSync(join(tmpdir(), "torhq-bk-date-"));
     dirs.push(root);
     const bin = join(root, "bin");
     mkdirSync(bin);
     writeFileSync(join(bin, "date"), "#!/bin/sh\necho 20260101-000000\n", { mode: 0o755 });
 
-    // setup() builds the fixture and runs the script once; discard that run's
-    // destination so the two runs below start from an empty directory.
     const fixture = setup(1, true, bin);
     const dest = fixture.dest;
     rmSync(dest, { recursive: true, force: true });
@@ -114,8 +110,6 @@ describe("scripts/backup.sh", () => {
     expect(r1.stdout).toContain("torhq-20260101-000000.tar.gz");
     expect(r2.stdout).toContain("torhq-20260101-000000-2.tar.gz");
 
-    // Both archives are usable, each with its own db/env pair, so neither was
-    // silently overwritten by the other run's tarball.
     const archives = ["torhq-20260101-000000.tar.gz", "torhq-20260101-000000-2.tar.gz"];
     const stamps = ["torhq-20260101-000000", "torhq-20260101-000000-2"];
     for (const [i, stamp] of stamps.entries()) {

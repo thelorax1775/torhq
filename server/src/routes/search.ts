@@ -9,21 +9,11 @@ import type { ArrAdapter } from "../adapters/arr.js";
 import { logActivity } from "../lib/activity.js";
 import type { AppContext } from "../lib/context.js";
 
-/**
- * Search is one route family with a `source` discriminator:
- *  - `prowlarr` — the primary backend; every indexer you run, already aggregated;
- *  - `site`     — the configuration-driven scraper, kept as a documented fallback
- *                 (public mirrors rot and Cloudflare frequently wins);
- *  - `web`      — the open-web widget, which needs no configuration at all.
- * Sources are never hidden when unavailable: /api/search/sources reports *why*.
- */
 
-// *arr categories whose grabs TorHQ nudges to import once the download lands.
 const ARR_CATEGORY = { radarr: "radarr", sonarr: "sonarr", lidarr: "lidarr" } as const;
 
 const SOURCES = ["prowlarr", "site", "web"] as const;
 
-/** Comma-separated integer ids from a query string ("1,2,3"). */
 const IdList = z.string().max(256).transform((raw, ctx) => {
   const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
   const ids = parts.map(Number);
@@ -37,46 +27,27 @@ const IdList = z.string().max(256).transform((raw, ctx) => {
 const SearchQuery = z.object({
   source: z.enum(SOURCES).default("prowlarr"),
   q: z.string().min(1).max(256),
-  // site only
   page: z.coerce.number().int().min(1).max(20).optional(),
-  // prowlarr only
   indexerIds: IdList.optional(),
   categories: IdList.optional(),
   limit: z.coerce.number().int().min(10).max(500).optional(),
 });
 
-// Where a grab may be tagged. `torhq-manual` = a raw grab TorHQ owns;
-// `torhq-games` = the same, kept apart because no *arr exists for games; the *arr
-// categories let the corresponding *arr adopt and import the download. A fixed
-// allowlist keeps arbitrary category strings out of qBittorrent.
 const GRAB_CATEGORIES = ["torhq-manual", "torhq-games", "radarr", "sonarr", "lidarr"] as const;
-/** Who should end up owning the download. */
 const GRAB_TARGETS = ["qbittorrent", "games", "radarr", "sonarr", "lidarr"] as const;
 
-/**
- * A release title as an indexer reported it. Used only to label the activity
- * log, so it is normalised rather than validated: some indexers return
- * multi-line titles hundreds of characters long, and rejecting the grab over a
- * cosmetic field would fail a request that is otherwise perfectly valid -- with
- * an error naming a limit the user did not choose and cannot influence.
- */
 const ReleaseLabel = z.string().max(8192)
   .transform((s) => s.replace(/\s+/g, " ").trim().slice(0, 512))
   .optional();
 
 const GrabBody = z.object({
   source: z.enum(["prowlarr", "site"]).default("site"),
-  // Only well-formed magnet links — never an arbitrary URL handed to qBittorrent.
   magnet: z.string().regex(/^magnet:\?.*xt=urn:btih:[A-Za-z0-9]{32,40}(&|$)/i, "not a valid magnet link").max(4096).optional(),
-  // Prowlarr releases: the guid + indexerId identify the release; downloadUrl is
-  // the (key-stripped) proxy link from the search result, re-signed and origin-
-  // checked by the adapter before it reaches qBittorrent.
   guid: z.string().min(1).max(2048).optional(),
   indexerId: z.coerce.number().int().nonnegative().optional(),
   downloadUrl: z.string().url().max(2048).optional(),
   title: ReleaseLabel,
   target: z.enum(GRAB_TARGETS).optional(),
-  /** Legacy alias for `target`, expressed as the qBittorrent category. */
   category: z.enum(GRAB_CATEGORIES).optional(),
 }).superRefine((b, ctx) => {
   if (b.source === "site" && !b.magnet) {
@@ -89,7 +60,6 @@ const GrabBody = z.object({
 
 type GrabTarget = (typeof GRAB_TARGETS)[number];
 
-/** `target` wins; `category` is the pre-multi-source spelling of the same thing. */
 function resolveTarget(body: z.infer<typeof GrabBody>): GrabTarget {
   if (body.target) return body.target;
   if (body.category === "torhq-manual") return "qbittorrent";
@@ -97,19 +67,16 @@ function resolveTarget(body: z.infer<typeof GrabBody>): GrabTarget {
   return body.category ?? "qbittorrent";
 }
 
-/** The qBittorrent category a target implies. */
 function categoryFor(target: GrabTarget): string {
   if (target === "qbittorrent") return "torhq-manual";
   if (target === "games") return "torhq-games";
   return target;
 }
 
-/** Targets an *arr adopts. The rest are raw downloads TorHQ adds to qBittorrent itself. */
 function isArrTarget(target: GrabTarget): target is keyof typeof ARR_CATEGORY {
   return target in ARR_CATEGORY;
 }
 
-/** Probes must not hang the sources page — a slow mirror is an unavailable one. */
 const PROBE_TIMEOUT_MS = 8000;
 async function withTimeout<T>(work: Promise<T>, ms = PROBE_TIMEOUT_MS): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -129,17 +96,10 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
   const prowlarr = () => getAdapter("prowlarr", ctx.masterKey) as ProwlarrAdapter | null;
   const site = () => getAdapter("torrentsearch", ctx.masterKey) as TorrentSearchAdapter | null;
   const qbittorrent = () => getAdapter("qbittorrent", ctx.masterKey) as QbittorrentAdapter | null;
-  // The web widget's default provider needs no backend and no credentials, so
-  // it works even when the service was never configured.
   const web = () =>
     (getAdapter("websearch", ctx.masterKey) as WebSearchAdapter | null)
     ?? new WebSearchAdapter({ baseUrl: "", secret: "" });
 
-  /**
-   * Which sources can be searched right now, and why not when they can't. The
-   * UI renders an unavailable source disabled with `detail` as the reason
-   * rather than hiding it.
-   */
   app.get("/api/search/sources", { preHandler: [app.requireAuth, app.requireAdmin] }, async () => {
     const probe = async (
       id: string, label: string, work: () => Promise<{ available: boolean; detail: string }>,
@@ -171,7 +131,6 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
       probe("web", "Web", async () => {
         const w = web();
         const h = await w.health();
-        // Always available: a failing provider degrades to links, it never dies.
         return {
           available: true,
           detail: h.healthy ? (h.detail ?? w.provider) : `${w.provider} unavailable (${h.detail}) — links only`,
@@ -181,7 +140,6 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
     return { sources };
   });
 
-  // Indexer list (with categories) for the Prowlarr search filters.
   app.get("/api/search/indexers", { preHandler: [app.requireAuth, app.requireAdmin] }, async (_req, reply) => {
     const p = prowlarr();
     if (!p) return reply.code(409).send({ error: "Prowlarr is not configured" });
@@ -192,13 +150,10 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
     }
   });
 
-  // Search one source. Read-only, so auth-only (no CSRF). The query is parsed
-  // before any adapter lookup so a bad query is a 400, not a 409.
   app.get("/api/search", { preHandler: [app.requireAuth, app.requireAdmin] }, async (req, reply) => {
     const query = SearchQuery.parse(req.query);
 
     if (query.source === "web") {
-      // No 409 branch: the link provider is zero-config and always works.
       return { source: "web", ...(await web().search(query.q)) };
     }
 
@@ -207,7 +162,6 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
       if (!s) return reply.code(409).send({ error: "torrent search is not configured" });
       try {
         const results = await s.search(query.q, query.page ?? 1);
-        // Strongest-seeded first — the useful default ordering for grabbing.
         results.sort((x, y) => (y.seeders ?? 0) - (x.seeders ?? 0));
         return { source: "site", results };
       } catch (e) {
@@ -229,22 +183,11 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
     }
   });
 
-  /**
-   * Grab a chosen release. Routing, in order of preference:
-   *  1. prowlarr + an *arr target → Prowlarr hands the release to its download
-   *     client, then that *arr is nudged so it adopts and imports it;
-   *  2. prowlarr + qbittorrent    → the release's own magnet/download URL is
-   *     added under `torhq-manual`, which TorHQ owns;
-   *  3. site                      → magnet straight to qBittorrent under the
-   *     target's category, then the *arr import nudge (existing behaviour).
-   */
   app.post("/api/search/grab", guard, async (req, reply) => {
     const body = GrabBody.parse(req.body);
     const target = resolveTarget(body);
     const category = categoryFor(target);
 
-    // Best-effort: ask the *arr to poll its download client now so it identifies
-    // and imports the download. It still owns the import; this never fails the grab.
     const nudgeArr = async (name: string): Promise<boolean> => {
       if (!(name in ARR_CATEGORY)) return false;
       const arr = getAdapter(name, ctx.masterKey) as ArrAdapter | null;
@@ -273,8 +216,6 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
       const p = prowlarr();
       if (!p) return reply.code(409).send({ error: "Prowlarr is not configured" });
 
-      // 1. An *arr target: let Prowlarr push the release so the *arr owns the
-      //    download end to end, then nudge that *arr to look for it.
       if (isArrTarget(target)) {
         try {
           await p.grab(body.guid!, body.indexerId!);
@@ -284,8 +225,6 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
         }
       }
 
-      // 2. qBittorrent or games target: resolve the release to a URL TorHQ can
-      //    add itself.
       const qb = qbittorrent();
       if (!qb) return reply.code(409).send({ error: "qBittorrent is not configured" });
       let url: string;
@@ -294,7 +233,7 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
         else if (body.downloadUrl) url = p.signDownloadUrl(body.downloadUrl, body.indexerId!);
         else throw new Error("this release has no magnet or download URL — grab it to an *arr instead");
       } catch (e) {
-        return reply.code(400).send({ error: (e as Error).message }); // caller sent an unusable release
+        return reply.code(400).send({ error: (e as Error).message });
       }
       try {
         await qb.addTorrent({ url, category });
@@ -304,7 +243,6 @@ export function searchRoutes(app: FastifyInstance, ctx: AppContext): void {
       }
     }
 
-    // 3. site: the scraped magnet goes straight to qBittorrent.
     const qb = qbittorrent();
     if (!qb) return reply.code(409).send({ error: "qBittorrent is not configured" });
     try {

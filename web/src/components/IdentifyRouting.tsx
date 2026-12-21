@@ -1,13 +1,3 @@
-/**
- * Identify a raw torrent release name and route it into the *arr that will
- * import and file it.
- *
- * The rule this UI exists to make visible: **you always see what was decided,
- * and whose decision it was, before anything acts on it.** A match from an
- * *arr's own parser and a guess from Gemini are both shown, but never as the
- * same kind of claim — one is the component that will perform the import saying
- * it already knows this release, the other is a language model's opinion.
- */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -39,27 +29,16 @@ export interface Identification {
   detail: string;
 }
 
-/** Joins the title list into a cache key; cannot occur inside a release name. */
 const SEPARATOR = String.fromCharCode(31);
 
 const SERVICE_LABEL: Record<ArrService, string> = { radarr: "Radarr", sonarr: "Sonarr", lidarr: "Lidarr" };
 
-/**
- * Identify every visible release in one request.
- *
- * Batched because a page of results is thirty names, and per-row requests would
- * be thirty round trips. De-duplication and caching happen server-side, where
- * the cost actually lands.
- */
 export function useIdentities(titles: string[], enabled: boolean) {
   const [map, setMap] = useState<Record<string, Identification>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Only ask about names we have not already resolved this session.
   const seen = useRef(new Set<string>());
 
-  // A separator that cannot occur inside a release name, so two different lists
-  // can never produce the same key.
   const key = useMemo(() => titles.join(SEPARATOR), [titles]);
 
   useEffect(() => {
@@ -69,8 +48,6 @@ export function useIdentities(titles: string[], enabled: boolean) {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    // The server caps a batch at 30; send at most that and let a longer page
-    // resolve over successive renders rather than being rejected wholesale.
     const batch = wanted.slice(0, 30);
     batch.forEach((t) => seen.current.add(t));
     apiSend<{ results: Identification[] }>("/api/identify/batch", "POST", { releases: batch })
@@ -84,7 +61,6 @@ export function useIdentities(titles: string[], enabled: boolean) {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        // Let them be asked for again after a failure.
         batch.forEach((t) => seen.current.delete(t));
         setError(e instanceof Error ? e.message : String(e));
       })
@@ -97,17 +73,12 @@ export function useIdentities(titles: string[], enabled: boolean) {
   return { map, loading, error, reset };
 }
 
-/** How loudly a given identification should read. */
 function toneOf(id: Identification): Tone {
   if (id.source === "none") return "neutral";
   if (id.libraryId != null) return "ok";
   return id.source === "gemini" ? "warn" : "info";
 }
 
-/**
- * The inline badge under a release name. Deliberately states the provenance:
- * "Radarr" means its own parser matched, "Gemini" means a model guessed.
- */
 export function IdentityBadge({ id, onRoute }: { id?: Identification; onRoute: () => void }) {
   if (!id) return <span className="xs dim">identifying…</span>;
 
@@ -132,7 +103,6 @@ export function IdentityBadge({ id, onRoute }: { id?: Identification; onRoute: (
       {inLibrary
         ? <Badge tone="ok">in library</Badge>
         : id.source === "gemini"
-          // A model's own low confidence is worth surfacing, not smoothing over.
           ? <Badge tone={id.confidence >= 0.7 ? "warn" : "err"}>{Math.round(id.confidence * 100)}% sure</Badge>
           : null}
       <button type="button" className="linklike xs" onClick={onRoute}>
@@ -144,17 +114,9 @@ export function IdentityBadge({ id, onRoute }: { id?: Identification; onRoute: (
 
 export interface RouteRequest {
   id: Identification;
-  /** Performs the actual grab once the library entry is guaranteed. */
   grab: (service: ArrService) => Promise<void>;
 }
 
-/**
- * Confirmation before routing. For a library match this is a single sentence
- * and a button. For anything else it makes you pick which work it is, because
- * that is precisely the decision neither a parser nor a model should be making
- * silently — get it wrong and the *arr renames the file to match the wrong
- * title.
- */
 export function RouteDialog({ req, onClose }: { req: RouteRequest; onClose: () => void }) {
   const { id } = req;
   const [selectionId, setSelectionId] = useState(id.candidates[0]?.selectionId ?? "");
@@ -169,7 +131,6 @@ export function RouteDialog({ req, onClose }: { req: RouteRequest; onClose: () =
 
   async function run() {
     if (!service) return;
-    // Already in the library: no add step, the *arr will adopt the download.
     if (id.libraryId == null) {
       const term = `${id.title ?? ""}${id.year ? ` ${id.year}` : ""}`.trim();
       const r = await prepare.run({ service, term, selectionId });

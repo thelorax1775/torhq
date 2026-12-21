@@ -1,14 +1,3 @@
-/**
- * Activity — the one place to watch what was asked for arrive.
- *
- * Each item moves through requested -> searching -> downloading -> importing ->
- * available, and a stalled one says why in plain words with the fix. An admin's
- * rows link through to Transfers or History for the underlying detail, and the
- * admin also gets a Requests tab: member requests that wait for them (books and
- * audiobooks, which have no *arr to search by itself) with Approve / Decline.
- *
- * `?item=<id>` (from Transfers) highlights one row; `?view=requests` opens the tab.
- */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiSend } from "../lib/api.js";
@@ -220,12 +209,6 @@ const PENDING_KIND: Record<PendingRequest["kind"], { label: string; page: string
   game: { label: "Game", page: "/search" },
 };
 
-/**
- * Member requests that wait for the admin. Approve has TorHQ grab the best
- * matching release (the same ranking the Books page pre-selects); Decline closes
- * the request. Movie, TV and music requests never wait here: Radarr, Sonarr and
- * Lidarr start searching for those by themselves.
- */
 function Requests({ items }: { items: PendingRequest[] | null }) {
   const [done, setDone] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});

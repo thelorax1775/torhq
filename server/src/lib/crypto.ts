@@ -6,14 +6,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-/**
- * Authenticated secret encryption (AES-256-GCM) for service credentials at rest.
- * The master key comes from TORHQ_MASTER_KEY and is normalized to 32 bytes.
- */
 const ALGO = "aes-256-gcm";
 
 export function deriveKey(masterKey: string): Buffer {
-  // Accept hex/base64/raw; always derive a stable 32-byte key.
   return scryptSync(masterKey, "torhq.secretbox.v1", 32);
 }
 
@@ -38,7 +33,6 @@ export function decryptSecret(payload: string, key: Buffer): string {
   return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
 }
 
-/** Mask a secret for display: never return the real value to the browser. */
 export function maskSecret(secret: string): string {
   if (!secret) return "";
   const tail = secret.slice(-4);

@@ -1,10 +1,5 @@
 import pino from "pino";
 
-/**
- * Pino options for Fastify's built-in logger. We pass OPTIONS (not an instance)
- * so Fastify keeps its default FastifyBaseLogger typing. Output is single-line
- * JSON to stdout — ideal for journald.
- */
 export function loggerOptions(level: string): pino.LoggerOptions {
   return {
     level,

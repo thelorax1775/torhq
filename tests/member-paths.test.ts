@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 
-// A member must never read a server path or choose where files go. The
-// registry is stubbed with a fake qBittorrent and a fake Radarr.
 const { getAdapter } = vi.hoisted(() => ({ getAdapter: vi.fn() }));
 vi.mock("../server/src/adapters/registry.js", () => ({
   getAdapter,

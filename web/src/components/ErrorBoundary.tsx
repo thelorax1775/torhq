@@ -1,16 +1,3 @@
-/**
- * Keeps one broken page from taking the whole app down.
- *
- * React unmounts the entire tree when a render throws and nothing catches it,
- * so without this a single bad value renders as a blank white screen with no
- * navigation and no clue — which is exactly what an object arriving where a
- * version string was expected did to the dashboard.
- *
- * It wraps the routed content *inside* the layout, so the sidebar survives and
- * the reader can simply go somewhere else. Remounting on a route change means
- * navigating away is enough to clear it; there is nothing to "recover" from a
- * render that cannot succeed with the data it has.
- */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button, Card } from "./ui.js";
 
@@ -25,8 +12,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // The stack is the only record of this — there is no server round-trip to
-    // find it in afterwards.
     // eslint-disable-next-line no-console
     console.error("[TorHQ] render failed:", error, info.componentStack);
   }

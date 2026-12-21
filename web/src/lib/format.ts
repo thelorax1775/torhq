@@ -1,4 +1,3 @@
-/** Formatting helpers. Shared so every table renders sizes/speeds identically. */
 
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
 
@@ -15,7 +14,6 @@ export function speed(n: number | null | undefined): string {
   return `${bytes(n)}/s`;
 }
 
-/** qBittorrent reports 8640000 (100 days) for "unknown/never". */
 export function eta(seconds: number | null | undefined): string {
   if (seconds == null || !isFinite(seconds) || seconds <= 0 || seconds >= 8640000) return "∞";
   const d = Math.floor(seconds / 86400);
@@ -33,7 +31,6 @@ export function percent(fraction: number | null | undefined, digits = 0): string
   return `${(Math.max(0, Math.min(1, fraction)) * 100).toFixed(digits)}%`;
 }
 
-/** Relative time from an ISO string, epoch-ms, or epoch-seconds number. */
 export function ago(value: string | number | null | undefined): string {
   const ms = toMillis(value);
   if (ms == null) return "—";
@@ -64,14 +61,12 @@ function toMillis(value: string | number | null | undefined): number | null {
   if (value == null || value === "") return null;
   if (typeof value === "number") {
     if (!isFinite(value) || value <= 0) return null;
-    // Epoch seconds (qBittorrent `addedOn`) vs epoch millis.
     return value < 1e12 ? value * 1000 : value;
   }
   const t = Date.parse(value);
   return isNaN(t) ? null : t;
 }
 
-/** Truncate long identifiers for display without hiding that they are longer. */
 export function shortId(id: string | null | undefined, len = 8): string {
   if (!id) return "—";
   return id.length <= len ? id : `${id.slice(0, len)}…`;

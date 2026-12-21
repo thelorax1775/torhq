@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 
-// Drive the download client and the *arr from stubs: the routes are the thing
-// under test, and nothing here touches the network.
 const { getAdapter } = vi.hoisted(() => ({ getAdapter: vi.fn() }));
 vi.mock("../server/src/adapters/registry.js", () => ({
   getAdapter,
@@ -28,7 +26,6 @@ let dataDir: string;
 let cookie = "";
 let csrf = "";
 
-/** Adapters the mocked registry hands back, per test. */
 let adapters: Record<string, any> = {};
 
 function qbStub(over: Record<string, any> = {}) {
@@ -113,7 +110,6 @@ describe("GET /api/downloads", () => {
     expect(body.torrents[0]).toMatchObject({
       hash: HASH, savePath: "/downloads/radarr", ratio: 0.1, addedOn: 1784950000, tags: [],
     });
-    // qBittorrent's wire names are normalized to the contract's.
     expect(body.transfer).toEqual({ dlspeed: 1048576, upspeed: 65536 });
     expect(body.categories.radarr.savePath).toBe("/downloads/radarr");
   });
@@ -232,7 +228,6 @@ describe("GET /api/queue", () => {
       outputPath: "/downloads/radarr/Blade Runner 2049",
     }]);
     adapters.sonarr = arrStub("sonarr", [{ id: 3, title: "Some Show S01E01" }]);
-    // lidarr: unconfigured. sonarr answers, so a missing service must not hide it.
     adapters.sonarr.queue = vi.fn(async () => { throw new Error("connect ETIMEDOUT"); });
 
     const r = await app.inject({ method: "GET", url: "/api/queue", headers: { cookie } });
