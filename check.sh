@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# One command that says whether the repo is healthy: shellcheck, typecheck,
+# tests, build. Exit 0 = healthy. CI runs exactly this script.
+# Needs no network and no secrets. It does NOT run `npm ci`: install
+# dependencies first (CI does; locally run `npm ci` once).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 

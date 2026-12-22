@@ -900,6 +900,14 @@ and queue depth, service health, storage and failed import jobs on one page.
 TorHQ is designed to run as an unprivileged systemd service inside a Debian 12
 Proxmox LXC, behind an optional nginx TLS terminator.
 
+### Where it runs (the operator's homelab)
+
+- **Host:** CT 111 on `pve-1`, listening on `:8787` (nginx in front, see `deploy/torhq.nginx.conf`).
+- **Whole-guest backup:** weekly `vzdump` of the CT to `pbs-main` (Proxmox Backup Server).
+- **App-level backup:** `scripts/backup.sh` tarballs (DB + env file) in `/srv/torhq/backups`, taken before every in-app update.
+- **Updates:** the in-app *Settings → Updates* button (see [Updating](#updating)). The homelab update engine registers TorHQ as a `git-build` app (manifest `registry/torhq.yaml` in `/home/hermes/workspace/research/overhaul-20261210`): it takes a vzdump snapshot, triggers `/usr/local/sbin/torhq-update` and then runs its own health check.
+- **Restore rehearsal:** [docs/backup-restore-rehearsal.md](docs/backup-restore-rehearsal.md) records a tested restore and a tested failed-update rollback.
+
 ### One-line install on a Proxmox VE host (auto-creates the LXC)
 
 Run this **on the Proxmox VE host** (as root). It creates a fresh unprivileged
@@ -1061,7 +1069,9 @@ still work: TorHQ logs one warning and carries on. To refresh it by hand:
 
 ### Updating
 
-**From the UI (admins only):** Settings → *Updates* shows the running commit and the
+**Versioning.** `VERSION` (YYYY.MM.DD; no release cadence) is the single source of truth. Bump it in the PR that ships a change worth telling apart. The `version` fields in the three `package.json` files are npm placeholders (`1.0.0`) and are intentionally not kept in sync. The server reads `VERSION` at startup and refuses to start if it is missing or malformed.
+
+**From the UI (admins only):** Settings → *Updates* shows the running version (from the repo-root `VERSION` file, also in `GET /health` and the OpenAPI `info.version`), the running commit and the
 newest commit on `origin/<branch>` on GitHub (this repo publishes no releases, so the
 branch head is the "newest version"). *Check for updates* fetches; *Update now* is
 disabled when you are up to date and asks for confirmation. The app only queues a
@@ -1087,6 +1097,12 @@ the environment, and never logged or shown. Without it a private repo fails with
 Migrations are forward-only and idempotent, so re-running an upgrade is safe.
 
 ---
+
+## Monitoring
+
+- `GET /health` (unauthenticated, `{"status":"ok","uptime":...}`) is what the homelab Prometheus blackbox probe hits at `http://<ct>:8787/health`.
+- Set `TORHQ_METRICS_ENABLED=true` in `/etc/torhq/torhq.env` and restart `torhq` to expose `GET /metrics` (no auth, LAN only): `torhq_up`, `torhq_jobs{status="queued|running|completed|dead"}` and `torhq_rss_bytes`. Check with `curl -s http://127.0.0.1:8787/metrics`. When disabled, `/metrics` falls through to the web app and returns HTML.
+- Scrape job, probe and the `torhq is down` alert live in the `monitoring-config` repo (`prometheus/etc/prometheus.yml`, `grafana/provisioning/alerting/rules-services.yaml`).
 
 ## Backup & restore
 
@@ -1119,6 +1135,9 @@ install -o torhq -g torhq -m600 /tmp/torhq-<timestamp>.db  /srv/torhq/data/torhq
 install -o torhq -g torhq -m640 /tmp/torhq-<timestamp>.env /etc/torhq/torhq.env
 systemctl start torhq
 ```
+
+This procedure has been rehearsed end to end: see
+[docs/backup-restore-rehearsal.md](docs/backup-restore-rehearsal.md).
 
 ---
 
@@ -1167,6 +1186,7 @@ All other `/api/*` routes require a session; all mutating routes additionally re
 ## Project layout
 
 ```
+VERSION            app version, YYYY.MM.DD: the single source (/health, OpenAPI, Settings)
 server/            Fastify API + worker (TypeScript, ESM)
   src/adapters/    one typed HTTP client per external service
   src/auth/        password hashing, sessions, CSRF plugin
@@ -1203,4 +1223,4 @@ tested against, so treat any adapter you have not run yourself as unverified.
 
 ## License
 
-`package.json` declares MIT, but no `LICENSE` file is committed yet.
+MIT. See [LICENSE](LICENSE).
