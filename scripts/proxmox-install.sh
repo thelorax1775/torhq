@@ -1,22 +1,6 @@
 #!/usr/bin/env bash
-# ---------------------------------------------------------------------------
-# TorHQ — Proxmox VE host installer.
-#
-# Run this ON the Proxmox VE host (as root). It creates a fresh unprivileged
-# Debian 12 LXC, then runs TorHQ's in-container installer inside it — so you go
-# from nothing to a running TorHQ at http://<container-ip>:8787 in one command.
-#
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/thelorax1775/torhq/main/scripts/proxmox-install.sh)"
-#
-# By default it shows an interactive menu (like the community-scripts installers)
-# where you can accept sensible defaults or switch to Advanced and choose the
-# container ID, resources, storage location, network, and more. Set every value
-# via environment variables (and TORHQ_NONINTERACTIVE=1) to run it unattended.
-# Self-contained — no third-party helper framework.
-# ---------------------------------------------------------------------------
 set -euo pipefail
 
-# ---- pretty output --------------------------------------------------------
 if [[ -t 1 ]]; then
   RD=$'\033[31m'; GN=$'\033[32m'; YW=$'\033[33m'; BL=$'\033[36m'; NC=$'\033[0m'
 else
@@ -28,57 +12,48 @@ warn()   { echo "${YW}warn${NC} $*"; }
 die()    { echo "${RD}error${NC} $*" >&2; exit 1; }
 cancel() { echo "${RD}Installation cancelled.${NC}" >&2; exit 1; }
 
-# ---- defaults (override via env) ------------------------------------------
 REPO_URL="${TORHQ_REPO_URL:-https://github.com/thelorax1775/TorHQ}"
 BRANCH="${TORHQ_BRANCH:-main}"
-GIT_TOKEN="${TORHQ_GIT_TOKEN:-}"   # required only if the repo is private
+GIT_TOKEN="${TORHQ_GIT_TOKEN:-}"
 HOSTNAME_="${TORHQ_HOSTNAME:-torhq}"
-DISK_GB="${TORHQ_DISK:-8}"          # rootfs size in GB
+DISK_GB="${TORHQ_DISK:-8}"
 RAM_MB="${TORHQ_RAM:-2048}"
 SWAP_MB="${TORHQ_SWAP:-512}"
 CORES="${TORHQ_CORES:-2}"
 BRIDGE="${TORHQ_BRIDGE:-vmbr0}"
-NET="${TORHQ_NET:-dhcp}"            # "dhcp" or a static CIDR like 192.168.1.50/24
-GATEWAY="${TORHQ_GW:-}"             # required only for a static NET
+NET="${TORHQ_NET:-dhcp}"
+GATEWAY="${TORHQ_GW:-}"
 UNPRIVILEGED="${TORHQ_UNPRIVILEGED:-1}"
-BIND="${TORHQ_BIND:-0.0.0.0}"      # bind address inside the CT (LAN-reachable)
-TEMPLATE_STORAGE="${TORHQ_TEMPLATE_STORAGE:-}"  # auto-detected if empty
-CTID="${TORHQ_CTID:-}"             # auto-picked if empty
-STORAGE="${TORHQ_STORAGE:-}"       # rootfs storage; auto-detected if empty
+BIND="${TORHQ_BIND:-0.0.0.0}"
+TEMPLATE_STORAGE="${TORHQ_TEMPLATE_STORAGE:-}"
+CTID="${TORHQ_CTID:-}"
+STORAGE="${TORHQ_STORAGE:-}"
 
-# ---- preflight ------------------------------------------------------------
 [[ $EUID -eq 0 ]] || die "run as root on the Proxmox VE host."
 command -v pct   >/dev/null || die "'pct' not found — this must run on a Proxmox VE host."
 command -v pveam >/dev/null || die "'pveam' not found — this must run on a Proxmox VE host."
 command -v pvesm >/dev/null || die "'pvesm' not found — this must run on a Proxmox VE host."
 
-# List the names of *enabled* storages that support a given content type.
-# pvesm columns: Name Type Status Total Used Available %
 enabled_storages() { pvesm status -content "$1" 2>/dev/null | awk 'NR>1 && $3=="active"{print $1}'; }
 first_enabled()   { enabled_storages "$1" | head -1; }
 storage_enabled() { enabled_storages "$1" | grep -qx "$2"; }
 
-# ---- resolve container id + default storages ------------------------------
 if [[ -z "$CTID" ]]; then
   CTID="$(pvesh get /cluster/nextid 2>/dev/null)" || die "could not determine a free container ID."
 fi
 
-# Prefer local-lvm for the rootfs when it's enabled; otherwise first enabled rootdir.
 if [[ -z "$STORAGE" ]]; then
   if storage_enabled rootdir local-lvm; then STORAGE="local-lvm"; else STORAGE="$(first_enabled rootdir)"; fi
 fi
-# Templates need a file-level storage (dir/nfs/cifs) with 'vztmpl' content.
 [[ -z "$TEMPLATE_STORAGE" ]] && TEMPLATE_STORAGE="$(first_enabled vztmpl)"
 
-# ---- interactive menu (whiptail) ------------------------------------------
 INTERACTIVE=1
 { [[ -t 0 ]] && command -v whiptail >/dev/null && [[ -z "${TORHQ_NONINTERACTIVE:-}" ]]; } || INTERACTIVE=0
 
 ask()  { local o; o=$(whiptail --title "TorHQ setup" --inputbox "$1" 10 72 "$2" 3>&1 1>&2 2>&3) || cancel; printf '%s' "$o"; }
 numv() { [[ "$1" =~ ^[0-9]+$ ]] && printf '%s' "$1" || printf '%s' "$2"; }
 
-# Present a menu of enabled storages for a content type; echoes the choice.
-pick_storage() { # $1 content  $2 title  $3 current-default
+pick_storage() {
   local ctype="$1" title="$2" cur="$3"; local -a opts=(); local n t rest
   while read -r n t rest; do opts+=("$n" "type: $t"); done < <(pvesm status -content "$ctype" 2>/dev/null | awk 'NR>1 && $3=="active"')
   [[ ${#opts[@]} -gt 0 ]] || { whiptail --title "$title" --msgbox \
@@ -117,7 +92,6 @@ if [[ "$INTERACTIVE" -eq 1 ]]; then
   fi
 fi
 
-# ---- validate resolved settings -------------------------------------------
 pct status "$CTID" &>/dev/null && die "container $CTID already exists — pick a free id."
 [[ -n "$STORAGE" ]]          || die "no enabled 'rootdir' storage found — set TORHQ_STORAGE."
 [[ -n "$TEMPLATE_STORAGE" ]] || die "no enabled 'vztmpl' (template) storage found — enable one or set TORHQ_TEMPLATE_STORAGE."
@@ -142,7 +116,6 @@ ${BL}TorHQ Proxmox installer${NC}
   bind address     : ${BIND}:8787
 CFG
 
-# ---- template -------------------------------------------------------------
 info "Ensuring a Debian 12 LXC template is available"
 pveam update >/dev/null 2>&1 || warn "pveam update failed; continuing with the local list"
 TEMPLATE_NAME="$(pveam available --section system 2>/dev/null \
@@ -155,7 +128,6 @@ fi
 TEMPLATE_REF="${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE_NAME}"
 ok "template: $TEMPLATE_REF"
 
-# ---- create + start -------------------------------------------------------
 info "Creating container $CTID"
 pct create "$CTID" "$TEMPLATE_REF" \
   --hostname "$HOSTNAME_" \
@@ -174,7 +146,6 @@ ok "container created"
 info "Starting container"
 pct start "$CTID" >/dev/null || die "pct start failed."
 
-# Wait for an IPv4 address on eth0 (DHCP or static both need the iface up).
 info "Waiting for the container network"
 CT_IP=""
 for _ in $(seq 1 30); do
@@ -185,9 +156,6 @@ done
 [[ -n "$CT_IP" ]] || die "the container did not obtain an IPv4 address."
 ok "container ip: $CT_IP"
 
-# ---- provision inside the container ---------------------------------------
-# Reuse TorHQ's own in-container installer (scripts/install.sh) so there is a
-# single source of truth for the app setup.
 PROVISION="$(mktemp)"
 trap 'rm -f "$PROVISION"' EXIT
 cat > "$PROVISION" <<PROV
@@ -220,9 +188,6 @@ pct push "$CTID" "$PROVISION" /root/torhq-provision.sh --perms 0755 >/dev/null
 pct exec "$CTID" -- bash /root/torhq-provision.sh
 pct exec "$CTID" -- rm -f /root/torhq-provision.sh || true
 
-# ---- optional: mount a NAS share now --------------------------------------
-# Reuse the just-cloned mount-share.sh (works for private repos too — no refetch).
-# Runs interactively if there's a TTY, or unattended when TORHQ_SHARE_REMOTE is set.
 DO_MOUNT=0
 if [[ "$INTERACTIVE" -eq 1 ]]; then
   whiptail --title "TorHQ installer" --yesno \
@@ -235,7 +200,6 @@ if [[ "$DO_MOUNT" -eq 1 ]]; then
   info "Setting up a network share"
   MSH="$(mktemp)"
   if pct pull "$CTID" /opt/torhq-src/scripts/mount-share.sh "$MSH" >/dev/null 2>&1; then
-    # Default the bind target to this new container unless another CTID was given.
     TORHQ_TARGET_CTID="${TORHQ_TARGET_CTID:-$CTID}" bash "$MSH" \
       || warn "share setup did not complete — re-run scripts/mount-share.sh on the host later."
   else

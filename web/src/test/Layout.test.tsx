@@ -26,7 +26,6 @@ describe("Layout navigation", () => {
   it("lists Search first, for everyone", () => {
     expect(NAV[0]!.items[0]).toMatchObject({ to: "/", label: "Search" });
     expect(NAV[0]!.items[0]!.adminOnly).toBeFalsy();
-    // Retired from the nav; /dashboard, /books and /audiobooks still render for old bookmarks.
     expect(NAV.flatMap((g) => g.items).find((i) => i.label === "Dashboard")).toBeUndefined();
   });
 
@@ -59,7 +58,6 @@ describe("Layout navigation", () => {
     ]);
     expect(Array.from(side.querySelectorAll(".nav-group-label")).map((e) => e.textContent)).toEqual(["Library", "System"]);
     expect(screen.queryByText("Advanced")).toBeNull();
-    // Raw search is reached from the bottom of Search results, not the nav.
     expect(NAV.flatMap((g) => g.items).find((i) => i.to === "/search")).toBeUndefined();
   });
 
@@ -77,7 +75,6 @@ describe("Layout navigation", () => {
     const activity = await sidebar().findByRole("link", { name: /Activity/ });
     await within(activity).findByText("2");
     expect(within(sidebar().getByRole("link", { name: /Imports to approve/ })).getByText("1")).toBeInTheDocument();
-    // The phone tab bar carries the Activity badge too.
     expect(within(screen.getByRole("navigation", { name: "Primary" }).querySelector('a[href="/activity"]') as HTMLElement).getByText("2")).toBeInTheDocument();
   });
 

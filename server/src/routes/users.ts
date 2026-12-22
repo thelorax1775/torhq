@@ -14,7 +14,6 @@ const CreateUser = z.object({
 const ResetPassword = z.object({ password: z.string().min(8).max(256) });
 const UserIdParam = z.object({ id: z.coerce.number().int().positive() });
 
-/** Never the password hash — this is the shape returned to the browser. */
 function safeUser(u: { id: number; username: string; role: string; createdAt: number }) {
   return { id: u.id, username: u.username, role: u.role, createdAt: u.createdAt };
 }
@@ -27,8 +26,6 @@ export function userRoutes(app: FastifyInstance, ctx: AppContext): void {
     return { users: rows.map(safeUser) };
   });
 
-  // Friend accounts only — admin creation stays on /api/auth/register, gated
-  // by adminExists(). This route can never create a second admin.
   app.post("/api/users", guard, async (req, reply) => {
     const body = CreateUser.parse(req.body);
     const existing = getDb().select().from(users).where(sql`lower(${users.username}) = lower(${body.username})`).get();
@@ -46,7 +43,7 @@ export function userRoutes(app: FastifyInstance, ctx: AppContext): void {
     const { password } = ResetPassword.parse(req.body);
     const passwordHash = await hashPassword(password);
     getDb().update(users).set({ passwordHash }).where(eq(users.id, id)).run();
-    destroySessionsForUser(id); // a reset password should not leave old sessions valid
+    destroySessionsForUser(id);
     return { ok: true };
   });
 

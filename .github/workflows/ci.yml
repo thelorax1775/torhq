@@ -19,10 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
-      # typecheck, tests, build and shellcheck: the same script run locally.
       - run: ./check.sh
-  # Single required check name for branch protection: green only if every
-  # matrix leg is green.
   ci:
     if: always()
     needs: test

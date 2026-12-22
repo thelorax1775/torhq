@@ -53,10 +53,6 @@ describe("search + grab routes", () => {
   });
 
   it("does not fail a grab over a long or multi-line release title", async () => {
-    // Real case, from Byrutor via Prowlarr: a title with embedded newlines and
-    // hundreds of characters. The title only labels the activity log, so
-    // rejecting the whole grab for it fails a valid request over a cosmetic
-    // field, with an error naming a limit the user cannot influence.
     const r = await app.inject({
       method: "POST", url: "/api/search/grab", headers: auth(),
       payload: {
@@ -65,8 +61,6 @@ describe("search + grab routes", () => {
         title: ["Some Game", "", "        Studio        "].join(String.fromCharCode(10)) + "x".repeat(900),
       },
     });
-    // 409 (qBittorrent unconfigured) means it got past validation, which is the
-    // point; a 400 would mean the title had killed it.
     expect(r.statusCode).toBe(409);
     expect(r.json().error).not.toMatch(/512/);
   });
@@ -83,7 +77,6 @@ describe("search + grab routes", () => {
     beforeAll(async () => {
       await app.inject({
         method: "POST", url: "/api/services", headers: auth(),
-        // Unroutable port so a real add attempt fails fast rather than hanging.
         payload: { kind: "qbittorrent", label: "qb", baseUrl: "http://127.0.0.1:9", secret: "u:p" },
       });
     });
@@ -125,7 +118,7 @@ describe("search + grab routes", () => {
         method: "POST", url: "/api/search/grab", headers: auth(),
         payload: { magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", title: "X", category: "radarr" },
       });
-      expect(r.statusCode).toBe(502); // validation passed; the add call failed to connect
+      expect(r.statusCode).toBe(502);
     });
   });
 

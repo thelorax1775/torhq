@@ -5,25 +5,12 @@ import {
   type BrowseOptions, type CatalogueDetail, type CatalogueGenre, type CatalogueItem, type CataloguePage,
 } from "./catalogue.js";
 
-/**
- * RAWG — the Catalogue's source for games.
- *
- * Unlike film and TV there is no *arr for games, so nothing downstream keys on
- * a RAWG id: a game is only ever turned into a Prowlarr search term, and the
- * user picks the release. RAWG's job is purely to make the catalogue
- * browsable — what is out, what is coming, what is any good, on which platform.
- */
 
 export const RAWG_DEFAULT_BASE = "https://api.rawg.io";
 
 const PAGE_SIZE = 20;
-/** RAWG serves deep pages slowly and not at all past a point; nobody browses that far. */
 const MAX_PAGE = 250;
 
-/**
- * RAWG's top-level platform families, by its own `parent_platforms` id. The
- * fine-grained list (PS4 vs PS5, …) is far too long to be a useful filter.
- */
 export const RAWG_PLATFORMS = [
   { id: 1, name: "PC" },
   { id: 2, name: "PlayStation" },
@@ -33,36 +20,28 @@ export const RAWG_PLATFORMS = [
   { id: 6, name: "Linux" },
 ] as const;
 
-/** RAWG answers a failure with `{error}` or `{detail}`. */
 export function rawgMessage(e: unknown): string {
   if (e instanceof HttpError && e.body) {
     try {
       const parsed = JSON.parse(e.body) as { error?: string; detail?: string };
       const msg = parsed.error ?? parsed.detail;
       if (msg) return msg;
-    } catch { /* not JSON */ }
+    } catch {  }
   }
   return e instanceof Error ? e.message : String(e);
 }
 
-/** `YYYY-MM-DD,YYYY-MM-DD`, offsets in days from `now`. */
 export function dateRange(fromDays: number, toDays: number, now = new Date()): string {
   const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
   return `${day(fromDays)},${day(toDays)}`;
 }
 
-/**
- * RAWG's media server resizes on the fly when `crop/<w>/<h>` is put in the
- * path. The originals are full-resolution screenshots, several MB each, which
- * is far too much for a grid of twenty cards.
- */
 export function resized(url: unknown, w: number, h: number): string | undefined {
   if (typeof url !== "string" || !url.startsWith("https://")) return undefined;
   return url.replace("/media/games/", `/media/crop/${w}/${h}/games/`)
     .replace("/media/screenshots/", `/media/crop/${w}/${h}/screenshots/`);
 }
 
-/** One RAWG game row → a catalogue item. */
 export function normalizeRawg(raw: any): CatalogueItem | null {
   if (typeof raw?.id !== "number" || typeof raw?.name !== "string" || !raw.name) return null;
   const rating = finite(raw.rating);
@@ -80,8 +59,6 @@ export function normalizeRawg(raw: any): CatalogueItem | null {
     released: typeof raw.released === "string" ? raw.released : undefined,
     poster: resized(raw.background_image, 600, 400),
     backdrop: resized(raw.background_image, 1280, 720),
-    // RAWG rates out of 5; the catalogue speaks out of 10 throughout. An
-    // unrated game reports 0, which is "no rating", not "terrible".
     rating: rating ? Math.round(rating * 20) / 10 : undefined,
     votes: finite(raw.ratings_count),
     genres,
@@ -133,14 +110,12 @@ export class RawgAdapter implements ServiceAdapter {
     };
   }
 
-  /** Query parameters that make each named list, relative to `now`. */
   static listQuery(list: BrowseOptions["list"], now = new Date()): Record<string, string> {
     switch (list) {
       case "popular": return { dates: dateRange(-365, 0, now), ordering: "-added" };
       case "top_rated": return { metacritic: "80,100", ordering: "-metacritic" };
       case "new": return { dates: dateRange(-30, 0, now), ordering: "-released" };
       case "upcoming": return { dates: dateRange(1, 365, now), ordering: "-added" };
-      // "Trending": released recently and being added to libraries fastest.
       default: return { dates: dateRange(-90, 0, now), ordering: "-added" };
     }
   }

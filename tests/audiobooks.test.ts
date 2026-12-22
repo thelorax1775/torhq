@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 
-// Mocked Audiobookshelf + Prowlarr + qBittorrent: nothing touches the network.
 const { getAdapter, httpJson } = vi.hoisted(() => ({ getAdapter: vi.fn(), httpJson: vi.fn() }));
 vi.mock("../server/src/adapters/registry.js", () => ({
   getAdapter,
@@ -84,7 +83,7 @@ describe("AudiobookshelfAdapter", () => {
     httpJson.mockReset();
     httpJson.mockResolvedValueOnce(undefined);
     await new AudiobookshelfAdapter({ baseUrl: "http://abs", secret: "TOKEN", extra: { libraryId: "pinned" } }).scanLibrary();
-    expect(httpJson).toHaveBeenCalledTimes(1); // a pinned library needs no lookup
+    expect(httpJson).toHaveBeenCalledTimes(1);
     expect(httpJson.mock.calls[0].slice(0, 2)).toEqual(["http://abs", "/api/libraries/pinned/scan"]);
     expect(httpJson.mock.calls[0][2].method).toBe("POST");
   });
@@ -297,7 +296,6 @@ describe("audiobooks flow: request -> grab -> download -> preview -> approve -> 
     expect(w).toMatchObject({ status: "ready", libraryKey: "abs-audiobooks", sourcePath: src });
     expect(JSON.parse(w.previewJson!)).toMatchObject({ destPath: join(root, "library/audiobooks/Frank Herbert/Dune"), importMode: "move" });
 
-    // Preview only: library and download are untouched, no job, no scan.
     expect(ls(join(root, "library/audiobooks"))).toEqual([]);
     expect(existsSync(join(src, "Dune.m4b"))).toBe(true);
     expect(getDb().select().from(jobs).all()).toHaveLength(0);
@@ -305,12 +303,10 @@ describe("audiobooks flow: request -> grab -> download -> preview -> approve -> 
     expect(getDb().select().from(jobs).all()).toHaveLength(0);
     expect(adapters.audiobookshelf.scanLibrary).not.toHaveBeenCalled();
 
-    // The member sees the status, never a path.
     const memberView = (await app.inject({ method: "GET", url: "/api/audiobooks/wanted", headers: h(memberCookie) })).json().items[0];
     expect(memberView.status).toBe("ready");
     expect(JSON.stringify(memberView)).not.toContain(root);
 
-    // Approve only queues the job; the worker moves the files and then asks ABS to scan.
     expect((await post(`/api/audiobooks/wanted/${id}/approve`, adminCookie, adminCsrf)).statusCode).toBe(200);
     expect(getWanted(id)!.status).toBe("importing");
     expect(ls(join(root, "library/audiobooks"))).toEqual([]);

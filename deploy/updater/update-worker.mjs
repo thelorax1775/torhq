@@ -1,18 +1,3 @@
-/**
- * TorHQ self-update worker. Installed root-owned at
- * /usr/local/lib/torhq/update-worker.mjs and always run as the torhq user by
- * /usr/local/sbin/torhq-update, one phase per invocation:
- *
- *   take              claim the web UI's request file; print the action
- *   check             fetch origin and record how far behind HEAD is
- *   apply             backup, fast-forward, npm ci, build, migrate
- *                     (exit 0 = restart needed, 10 = nothing to restart)
- *   finish            after the root wrapper restarts the service: wait for
- *                     /health and record the final state
- *
- * Every phase reports through <data>/update/status.json and update.log, which
- * the service reads back for the UI.
- */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync,
@@ -29,7 +14,6 @@ const STATUS = join(DIR, "status.json");
 const LOG = join(DIR, "update.log");
 const NOTHING_TO_RESTART = 10;
 
-/** Parse KEY=VALUE lines the way the systemd EnvironmentFile does, closely enough for torhq.env. */
 function loadEnvFile(path) {
   const out = {};
   if (!existsSync(path)) return out;
@@ -63,11 +47,6 @@ function log(line) {
   appendFileSync(LOG, `${line}\n`);
 }
 
-/**
- * Optional GitHub token (TORHQ_GITHUB_TOKEN in the env file; never from the UI) for a private
- * repo. Handed to git through GIT_CONFIG_* environment variables so it never appears in a
- * command line, the log or the status file.
- */
 function gitAuthEnv() {
   const token = fileEnv.TORHQ_GITHUB_TOKEN;
   if (!token) return {};
@@ -139,12 +118,6 @@ function summary(rev) {
   return `${rev.behind} new commit${rev.behind === 1 ? "" : "s"} on origin/${rev.branch}`;
 }
 
-/**
- * A step failed after the pull: put the previous commit back (the running service was never
- * restarted, so it is still the old version) and best-effort rebuild it so a later restart
- * starts the old version too. The backup taken before the pull is left untouched.
- * Returns an empty string on full success, otherwise a warning message for the admin.
- */
 function rollback(previous) {
   try {
     log(`\n==> rollback: restoring ${previous.slice(0, 7)}`);

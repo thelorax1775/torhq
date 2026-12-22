@@ -1,11 +1,3 @@
-/**
- * Mounts — storage visibility. TorHQ runs unprivileged inside its container
- * and cannot mount anything itself (see server/src/lib/mounts.ts), so this
- * page has two read-only views (network shares actually bind-mounted in, and
- * free space on the approved roots) plus a pure client-side generator for the
- * host-side command that adds a new share — nothing here calls the server to
- * change storage, because the server has no such endpoint by design.
- */
 import { useState } from "react";
 import { usePolled } from "../lib/usePolled.js";
 import { bytes } from "../lib/format.js";
@@ -24,7 +16,6 @@ interface StorageResponse { disks: DiskUsage[] }
 function usedFraction(total: number, free: number): number {
   return total > 0 ? (total - free) / total : 0;
 }
-/** Free space rarely needs attention until it's nearly gone. */
 function spaceTone(used: number): "ok" | "warn" | "err" | undefined {
   if (used >= 0.95) return "err";
   if (used >= 0.85) return "warn";
@@ -55,8 +46,6 @@ export function Mounts() {
     if (ctid) p.push(`TORHQ_TARGET_CTID=${q(ctid)}`);
     if (ctPath) p.push(`TORHQ_CT_PATH=${q(ctPath)}`);
     if (opts) p.push(`TORHQ_SHARE_OPTS=${q(opts)}`);
-    // NFS can run fully unattended; SMB stays interactive so the password is
-    // typed on the host instead of ending up in shell history.
     if (type === "nfs") p.push("TORHQ_NONINTERACTIVE=1");
     return `${p.join(" ")} \\\n  bash -c "$(curl -fsSL ${RAW})"`;
   }
@@ -67,7 +56,6 @@ export function Mounts() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      /* clipboard blocked (insecure context, permission) — command is still on screen to select manually */
     }
   }
 

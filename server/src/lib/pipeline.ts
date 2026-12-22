@@ -1,12 +1,6 @@
 import type { ArrDownloadClient, ArrFlavor, ArrQueueItem } from "../adapters/arr.js";
 import type { QbTorrent } from "../adapters/qbittorrent.js";
 
-/**
- * The "why didn't my download get imported?" diagnostic, as pure functions over
- * snapshots the route fetches. Everything here is READ-ONLY by construction: a
- * check reports a problem and names the fix, it never applies one. TorHQ does
- * not silently reconfigure an *arr or a download client on the user's behalf.
- */
 export type CheckSeverity = "error" | "warn" | "info";
 
 export interface PipelineCheck {
@@ -15,11 +9,9 @@ export interface PipelineCheck {
   ok: boolean;
   severity: CheckSeverity;
   detail: string;
-  /** What the user should do about it. Present whenever `ok` is false. */
   fix?: string;
 }
 
-/** What TorHQ could learn about qBittorrent. Undefined fields = not readable. */
 export interface QbSnapshot {
   configured: boolean;
   error?: string;
@@ -28,7 +20,6 @@ export interface QbSnapshot {
   torrents?: QbTorrent[];
 }
 
-/** What TorHQ could learn about one *arr. Undefined fields = not readable. */
 export interface ArrSnapshot {
   service: ArrFlavor;
   configured: boolean;
@@ -37,15 +28,9 @@ export interface ArrSnapshot {
   config?: { enableCompletedDownloadHandling?: boolean };
   rootFolders?: Array<{ id: number; path: string; accessible?: boolean }>;
   queue?: ArrQueueItem[];
-  /**
-   * For each directory qBittorrent saves into: can this *arr see it through its
-   * own filesystem, and failing that, can it see the parent? Undefined when
-   * TorHQ could not ask.
-   */
   visiblePaths?: Array<{ path: string; visible: boolean; parentVisible: boolean }>;
 }
 
-/** How long an item may sit in import limbo before it counts as stuck. */
 export const STUCK_IMPORT_MS = 60 * 60 * 1000;
 
 const LABEL: Record<ArrFlavor, string> = { radarr: "Radarr", sonarr: "Sonarr", lidarr: "Lidarr" };
@@ -90,7 +75,6 @@ function qbReachable(qb: QbSnapshot): PipelineCheck {
 function arrChecks(arr: ArrSnapshot, qb: QbSnapshot, now: number): PipelineCheck[] {
   const name = LABEL[arr.service];
   if (!arr.configured) {
-    // Not an error: a homelab without music simply has no Lidarr.
     return [{
       id: `${arr.service}-configured`, label: `${name} is configured`, ok: false, severity: "info",
       detail: `${name} is not configured in TorHQ, so its half of the pipeline is not checked.`,
@@ -120,7 +104,6 @@ function arrChecks(arr: ArrSnapshot, qb: QbSnapshot, now: number): PipelineCheck
   return checks;
 }
 
-/** The enabled qBittorrent client if there is one, else any qBittorrent client. */
 function pickQbClient(clients: ArrDownloadClient[] | undefined): ArrDownloadClient | undefined {
   const qbs = (clients ?? []).filter((c) => /qbittorrent/i.test(c.implementation));
   return qbs.find((c) => c.enable) ?? qbs[0];
@@ -155,12 +138,6 @@ function downloadClientCheck(arr: ArrSnapshot, name: string, client: ArrDownload
   };
 }
 
-/**
- * Each *arr names the download-client category field after its own media type —
- * Radarr `movieCategory`, Sonarr `tvCategory`, Lidarr `musicCategory` — and only
- * some builds also expose a plain `category`. Reading one name finds an empty
- * string on a correctly-configured stack, so try the flavour's own name first.
- */
 const CATEGORY_FIELDS: Record<ArrFlavor, string[]> = {
   radarr: ["movieCategory", "category"],
   sonarr: ["tvCategory", "category"],
@@ -271,18 +248,6 @@ function rootFolderCheck(arr: ArrSnapshot, name: string, qb: QbSnapshot): Pipeli
   };
 }
 
-/**
- * The failure no amount of configuration inspection catches: every setting is
- * right, both sides agree on the path string, and the *arr still never imports —
- * because the download directory was never mounted into its container, so the
- * path it is being handed does not exist in its filesystem at all. This asks the
- * *arr directly, through its own file browser.
- *
- * A category's save path is only created by qBittorrent when a torrent first
- * lands in it, so a missing subdirectory whose parent *is* visible is normal on
- * a new category and must not be reported as a mount failure. Only a parent the
- * *arr cannot see means the mount is genuinely absent.
- */
 function savePathVisibleCheck(
   arr: ArrSnapshot, name: string, qb: QbSnapshot, client: ArrDownloadClient | undefined,
 ): PipelineCheck {
@@ -303,8 +268,6 @@ function savePathVisibleCheck(
     };
   }
 
-  // The route probes every directory qBittorrent writes into; only the ones this
-  // *arr imports from are its business (TorHQ's own book categories are not).
   const visiblePaths = arr.visiblePaths.filter((v) => savePaths.some((p) => normalizePath(p) === normalizePath(v.path)));
   const unmounted = visiblePaths.filter((v) => !v.visible && !v.parentVisible);
   if (unmounted.length) {
@@ -359,13 +322,6 @@ function stuckImportCheck(arr: ArrSnapshot, name: string, qb: QbSnapshot, now: n
   return { ...base, ok: true, severity: "info", detail: "No queue item has been waiting to import for over an hour." };
 }
 
-/**
- * When the item's download finished, in epoch ms: qBittorrent's
- * `completion_on` for the matching torrent when it is known (the *arr's `added`
- * is the GRAB time, and a long download must not count as stuck the moment it
- * finishes). Falls back to when the item entered the pipeline; returns null
- * when neither is known — an item of unknown age is never reported as stuck.
- */
 function itemStartedAt(item: ArrQueueItem, qb: QbSnapshot): number | null {
   const hash = item.downloadId?.toLowerCase();
   const torrent = hash ? qb.torrents?.find((t) => t.hash.toLowerCase() === hash) : undefined;
@@ -377,12 +333,6 @@ function itemStartedAt(item: ArrQueueItem, qb: QbSnapshot): number | null {
   return torrent?.addedOn ? torrent.addedOn * 1000 : null;
 }
 
-/**
- * The directories this *arr actually imports from: the save path of the category
- * its own download client uses, or qBittorrent's default save path when it sets
- * no category (or the category has no path of its own). Never the other
- * categories — torhq-books and friends belong to TorHQ, not to any *arr.
- */
 function arrSavePaths(arr: ArrSnapshot, qb: QbSnapshot, client: ArrDownloadClient | undefined): string[] {
   const category = clientCategory(arr.service, client);
   const own = category ? qb.categories?.[category]?.savePath : undefined;
@@ -390,18 +340,12 @@ function arrSavePaths(arr: ArrSnapshot, qb: QbSnapshot, client: ArrDownloadClien
   return path && path.trim() ? [path] : [];
 }
 
-/** Every directory qBittorrent may write downloads into. */
 function qbSavePaths(qb: QbSnapshot): string[] {
   const paths = Object.values(qb.categories ?? {}).map((c) => c.savePath);
   if (qb.defaultSavePath) paths.push(qb.defaultSavePath);
   return paths.filter((p): p is string => typeof p === "string" && p.length > 0);
 }
 
-/**
- * Path containment for *remote* paths (they belong to the *arr and qBittorrent
- * containers, not to this one), so this is plain POSIX string work — never
- * `node:path` resolution against TorHQ's own filesystem.
- */
 export function isInside(child: string, parent: string): boolean {
   const c = normalizePath(child);
   const p = normalizePath(parent);
@@ -413,7 +357,6 @@ function normalizePath(p: string): string {
   return p.trim().replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
-/** A queue record that needs a human to push the import through. */
 export interface FailedImport {
   service: ArrFlavor;
   id: number;
@@ -423,11 +366,6 @@ export interface FailedImport {
   downloadId?: string;
 }
 
-/**
- * States that mean "downloaded, but not imported". `importPending` on its own is
- * normal (the *arr just hasn't got to it yet), so it only counts once the *arr
- * itself has flagged the item as a warning or error.
- */
 const BLOCKED_STATES = new Set(["importblocked", "importfailed", "failedpending", "failed"]);
 
 export function needsManualImport(item: ArrQueueItem): boolean {

@@ -1,8 +1,3 @@
-/**
- * The component set. One card, one table, one button family, one badge family,
- * one empty state, one skeleton, one error state — every page composes these
- * rather than styling its own.
- */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Icon, type IconName } from "./Icon.js";
@@ -14,7 +9,6 @@ export type Tone = "neutral" | "ok" | "warn" | "err" | "info" | "accent";
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
-/* ------------------------------------------------------------------ layout */
 
 export function PageHeader({ title, subtitle, actions }: {
   title: string;
@@ -39,7 +33,6 @@ export function Card({ title, subtitle, icon, actions, children, footer, flush, 
   actions?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  /** Drop body padding — for tables that should reach the card edges. */
   flush?: boolean;
   className?: string;
 }) {
@@ -63,7 +56,6 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return <div className="toolbar">{children}</div>;
 }
 
-/* ----------------------------------------------------------------- buttons */
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "default" | "primary" | "danger" | "danger-solid" | "ghost";
@@ -94,7 +86,6 @@ export function Button({
   );
 }
 
-/** Nav-style link that looks like a button. */
 export function LinkButton({ to, children, icon, variant = "default", size = "md" }: {
   to: string;
   children: ReactNode;
@@ -114,7 +105,6 @@ export function LinkButton({ to, children, icon, variant = "default", size = "md
   );
 }
 
-/* -------------------------------------------------------------- indicators */
 
 export function Badge({ tone = "neutral", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return <span className={cx("badge", tone !== "neutral" && `badge-${tone}`)} title={title}>{children}</span>;
@@ -163,7 +153,6 @@ export function Alert({ tone = "neutral", title, children, actions }: {
   );
 }
 
-/* -------------------------------------------------------- loading / empty */
 
 export function Skeleton({ rows = 3 }: { rows?: number }) {
   return (
@@ -192,13 +181,6 @@ export function EmptyState({ icon = "inbox", title, message, actions }: {
   );
 }
 
-/**
- * The single error surface. It reads the HTTP status so the user gets the
- * actionable version of the failure rather than a raw message:
- *   409 → the service isn't configured (link to Services)
- *   404 → the endpoint isn't available on this server build
- *   502 → the upstream service failed
- */
 export function ErrorState({ error, onRetry, what }: { error: ApiError; onRetry?: () => void; what?: string }) {
   const retry = onRetry ? <Button size="sm" icon="refresh" onClick={onRetry}>Retry</Button> : null;
 
@@ -242,11 +224,6 @@ export function ErrorState({ error, onRetry, what }: { error: ApiError; onRetry?
   );
 }
 
-/**
- * Render-prop wrapper around a polled query: skeleton on first load, the shared
- * error state on a failed first load, and the caller's content otherwise. When
- * a *refresh* fails but data is still on screen, `StaleNotice` surfaces it.
- */
 export function Async<T>({ q, what, skeleton, children }: {
   q: Polled<T>;
   what?: string;
@@ -258,7 +235,6 @@ export function Async<T>({ q, what, skeleton, children }: {
   return <>{children(q.data)}</>;
 }
 
-/** Shown when data is on screen but the latest refresh failed. */
 export function StaleNotice({ q }: { q: Polled<unknown> }) {
   if (!q.error || q.data == null) return null;
   return (
@@ -271,7 +247,6 @@ export function StaleNotice({ q }: { q: Polled<unknown> }) {
   );
 }
 
-/** Refresh control with the "as of" timestamp, used in card/page headers. */
 export function RefreshButton({ q, label }: { q: Polled<unknown>; label?: string }) {
   return (
     <Button
@@ -286,7 +261,6 @@ export function RefreshButton({ q, label }: { q: Polled<unknown>; label?: string
   );
 }
 
-/* -------------------------------------------------------------------- form */
 
 export function Field({ label, hint, error, children, htmlFor }: {
   label: ReactNode;
@@ -341,7 +315,6 @@ export function Checkbox({ label, checked, onChange, disabled }: {
   );
 }
 
-/* ------------------------------------------------------------------- modal */
 
 export function Modal({ title, onClose, children, footer, labelledBy, wide, className }: {
   title: ReactNode;
@@ -357,7 +330,6 @@ export function Modal({ title, onClose, children, footer, labelledBy, wide, clas
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
-    // Move focus into the dialog so Escape/Tab work without a mouse.
     const focusable = ref.current?.querySelector<HTMLElement>(
       "input:not([type=hidden]), select, textarea, button",
     );
@@ -381,11 +353,6 @@ export function Modal({ title, onClose, children, footer, labelledBy, wide, clas
   );
 }
 
-/**
- * Destructive-action confirmation. `requireText` escalates it: the user must
- * type the exact word before the button enables — used for delete-with-files,
- * which is the only action in TorHQ that destroys data on disk.
- */
 export function ConfirmDialog({
   title, body, confirmLabel = "Confirm", tone = "danger-solid", requireText,
   pending, error, extra, onConfirm, onClose,
@@ -397,7 +364,6 @@ export function ConfirmDialog({
   requireText?: string;
   pending?: boolean;
   error?: string | null;
-  /** Extra controls rendered above the buttons (e.g. removal options). */
   extra?: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
@@ -439,13 +405,11 @@ export function ConfirmDialog({
   );
 }
 
-/* --------------------------------------------------------------- misc bits */
 
 export function TableWrap({ children }: { children: ReactNode }) {
   return <div className="table-wrap">{children}</div>;
 }
 
-/** Inline result line under an action (sent / failed / pending). */
 export function InlineStatus({ tone, children }: { tone: "ok" | "err" | "muted"; children: ReactNode }) {
   return <div className={cx("small", tone === "ok" && "ok-text", tone === "err" && "err-text", tone === "muted" && "muted")}>{children}</div>;
 }

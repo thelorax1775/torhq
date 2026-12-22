@@ -30,7 +30,6 @@ interface UpdateView {
 
 const PATH = "/api/system/update";
 
-/** Check GitHub for new commits and install them, driven by the root-side torhq-update helper. */
 export function UpdateCard() {
   const [confirming, setConfirming] = useState(false);
   const health = usePolled<{ version?: string }>("/health", 60000);

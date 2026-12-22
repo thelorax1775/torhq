@@ -10,16 +10,11 @@ const SearchQuery = z.object({ term: z.string().min(1).max(256) });
 
 const AddRequest = z.object({
   term: z.string().min(1).max(256),
-  // The user must pick a specific candidate returned by /search — we never add
-  // "the first result".
   selectionId: z.string().min(1).max(128),
-  // Both optional: left out, the saved defaults (then the *arr's first choice)
-  // apply, so a member never has to know or see a server path.
   qualityProfileId: z.number().int().positive().optional(),
   rootFolderPath: z.string().min(1).optional(),
   monitored: z.boolean().optional(),
   searchNow: z.boolean().optional(),
-  // Lidarr only.
   metadataProfileId: z.number().int().positive().optional(),
 });
 
@@ -30,7 +25,6 @@ export function requestRoutes(app: FastifyInstance, ctx: AppContext): void {
   const guard = { preHandler: [app.requireAuth, app.requireCsrf] };
 
   for (const [route, kind] of Object.entries(ARR_KIND) as Array<[Route, string]>) {
-    // Profiles / root folders (and Lidarr metadata profiles) for the form.
     app.get(`/api/requests/${route}/options`, { preHandler: app.requireAuth }, async (req, reply) => {
       const a = getAdapter(kind, ctx.masterKey) as ArrAdapter | null;
       if (!a) return reply.code(409).send({ error: `${kind} not configured` });
@@ -39,14 +33,12 @@ export function requestRoutes(app: FastifyInstance, ctx: AppContext): void {
         const [profiles, roots, metadataProfiles] = await Promise.all([
           a.qualityProfiles(), a.rootFolders(), a.metadataProfiles(),
         ]);
-        // Root folders are server paths: admins only.
         return { profiles, roots: isAdmin ? roots : [], metadataProfiles };
       } catch (e) {
         return reply.code(502).send({ error: (e as Error).message });
       }
     });
 
-    // Search and return candidates. Read-only, so no CSRF — but auth required.
     app.get(`/api/requests/${route}/search`, { preHandler: app.requireAuth }, async (req, reply) => {
       const a = getAdapter(kind, ctx.masterKey) as ArrAdapter | null;
       if (!a) return reply.code(409).send({ error: `${kind} not configured` });
@@ -58,7 +50,6 @@ export function requestRoutes(app: FastifyInstance, ctx: AppContext): void {
       }
     });
 
-    // Submit the *chosen* candidate. TorHQ only asks the *arr to add+search.
     app.post(`/api/requests/${route}`, guard, async (req, reply) => {
       const a = getAdapter(kind, ctx.masterKey) as ArrAdapter | null;
       if (!a) return reply.code(409).send({ error: `${kind} not configured` });

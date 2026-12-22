@@ -1,12 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { APP_VERSION } from "../lib/version.js";
 
-/**
- * Hand-authored OpenAPI 3.1 document. It describes the auth/CSRF model, request
- * and response shapes, and error envelopes for the endpoints the SPA and the
- * documented curl flows use. Auth: a session cookie (`torhq_sid`); every
- * mutating request additionally requires the `X-CSRF-Token` header.
- */
 const errorResponse = (description: string) => ({
   description,
   content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
@@ -458,7 +452,6 @@ export const openApiDoc = {
       },
     },
   },
-  // Everything under /api (except auth) needs the cookie; mutations also CSRF.
   security: [{ cookieAuth: [] }],
   paths: {
     "/health": { get: { summary: "Liveness", security: [], responses: { "200": { description: "ok" } } } },

@@ -1,13 +1,3 @@
-/**
- * Choose release — the hub sheet's way to pick a specific release instead of
- * letting the *arr's automatic search decide (it replaces the old Get page).
- *
- * The order is the one that ends with the file in the right folder: the title
- * is added to its *arr first (monitored, no automatic search), then for TV a
- * season and for music an album (or the whole artist) is chosen, then the
- * *arr's own interactive search runs and the release picked here is grabbed
- * *by the *arr*, which downloads, imports, renames and files it.
- */
 import { useEffect, useState } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -31,7 +21,6 @@ interface SearchJob { id: string; status: "running" | "done" | "error"; elapsedM
 
 export function ChooseRelease({ service, term, selectionId, placement, onGrabbed, onCancel }: {
   service: ArrService;
-  /** Lookup term and id the hub resolved this title with (the same ones Add uses). */
   term: string;
   selectionId: string;
   placement: { rootFolderPath?: string; qualityProfileId?: number; metadataProfileId?: number };
@@ -62,7 +51,6 @@ export function ChooseRelease({ service, term, selectionId, placement, onGrabbed
     if (r.ok) setToken(r.data.id);
   }
 
-  // Step 1 runs as soon as the panel opens: make sure the title is in its *arr.
   useEffect(() => {
     let live = true;
     void prepare.run({ service, term, selectionId, ...placement }).then((r) => {

@@ -5,14 +5,11 @@ const adapter = (extra: Record<string, unknown>) =>
   new WebSearchAdapter({ baseUrl: "", secret: "", extra });
 
 describe("the Google widget provider", () => {
-  // The widget's whole point: no server call, so nothing here can be slow,
-  // rate-limited, or dependent on a key. These tests make no network requests
-  // and would hang or fail if the adapter started making one.
   it("hands the engine id to the page instead of searching", async () => {
     const res = await adapter({ provider: "widget", googleCx: "abc123" }).search("dune 1984");
     expect(res.provider).toBe("widget");
     expect(res.cx).toBe("abc123");
-    expect(res.results).toEqual([]); // the browser fetches them, not TorHQ
+    expect(res.results).toEqual([]);
     expect(res.degraded).toBeUndefined();
   });
 
@@ -54,8 +51,6 @@ describe("link templates", () => {
     expect(buildLinks("the thing")[0].url).toContain("the%20thing");
   });
 
-  // These URLs go straight into an href, so a non-http scheme surviving here
-  // would be a stored-XSS vector via the service config.
   it("drops a javascript: template instead of rendering it", () => {
     const links = buildLinks("x", "Evil|javascript:alert(1)\nOk|https://example.com/s?q={q}");
     expect(links.map((l) => l.label)).toEqual(["Google", "Ok"]);

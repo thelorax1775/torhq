@@ -6,10 +6,6 @@ import {
   index,
 } from "drizzle-orm/sqlite-core";
 
-/**
- * SQLite schema (Drizzle). Chosen to be portable to PostgreSQL: no SQLite-only
- * column tricks; timestamps stored as unix epoch ms integers; JSON as text.
- */
 
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -22,7 +18,7 @@ export const users = sqliteTable("users", {
 export const sessions = sqliteTable(
   "sessions",
   {
-    id: text("id").primaryKey(), // random token
+    id: text("id").primaryKey(),
     userId: integer("user_id").notNull().references(() => users.id),
     csrfToken: text("csrf_token").notNull(),
     createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
@@ -31,45 +27,37 @@ export const sessions = sqliteTable(
   (t) => ({ byUser: index("sessions_user_idx").on(t.userId) }),
 );
 
-/** One row per configured external service. Secrets are encrypted at rest. */
 export const services = sqliteTable("services", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  // stable kind: qbittorrent|radarr|sonarr|lidarr|prowlarr|slskd|jellyfin|navidrome|kavita
   kind: text("kind").notNull().unique(),
   label: text("label").notNull(),
   baseUrl: text("base_url").notNull(),
-  // encrypted blob (apiKey / username+password), decrypted only server-side
   secretEnc: text("secret_enc"),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-  extraJson: text("extra_json"), // adapter-specific config (JSON)
+  extraJson: text("extra_json"),
   lastHealthy: integer("last_healthy"),
   lastStatus: text("last_status"),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
 });
 
-/** Named destination libraries for manual intake (books/manga/music). */
 export const libraries = sqliteTable("libraries", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  key: text("key").notNull().unique(), // e.g. kavita-books, kavita-manga, navidrome-music
+  key: text("key").notNull().unique(),
   label: text("label").notNull(),
-  kind: text("kind").notNull(), // books|manga|comics|music|audiobooks
-  targetService: text("target_service").notNull(), // kavita|navidrome|audiobookshelf
-  destPath: text("dest_path").notNull(), // must be inside approved roots
+  kind: text("kind").notNull(),
+  targetService: text("target_service").notNull(),
+  destPath: text("dest_path").notNull(),
   stagingPath: text("staging_path").notNull(),
   rescan: integer("rescan", { mode: "boolean" }).notNull().default(true),
-  // How the bytes get from source to destination: "move" copies then deletes the
-  // source; "link" hardlinks and leaves the source untouched, so importing from
-  // a still-seeding torrent costs no extra space and does not break the seed.
-  importMode: text("import_mode").notNull().default("move"), // move|link
+  importMode: text("import_mode").notNull().default("move"),
 });
 
-/** Durable job queue for manual intake pipelines. */
 export const jobs = sqliteTable(
   "jobs",
   {
-    id: text("id").primaryKey(), // uuid
-    type: text("type").notNull(), // manual_intake
-    status: text("status").notNull().default("queued"), // queued|running|completed|failed|dead
+    id: text("id").primaryKey(),
+    type: text("type").notNull(),
+    status: text("status").notNull().default("queued"),
     idempotencyKey: text("idempotency_key").unique(),
     libraryKey: text("library_key"),
     sourcePath: text("source_path").notNull(),
@@ -87,13 +75,12 @@ export const jobs = sqliteTable(
   }),
 );
 
-/** Append-only audit/activity timeline for jobs and requests. */
 export const activity = sqliteTable(
   "activity",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     jobId: text("job_id"),
-    kind: text("kind").notNull(), // requested|queued|downloading|completed|importing|imported|failed|info
+    kind: text("kind").notNull(),
     service: text("service"),
     message: text("message").notNull(),
     dataJson: text("data_json"),
@@ -105,27 +92,20 @@ export const activity = sqliteTable(
   }),
 );
 
-/**
- * Things someone wants that no *arr owns (ebooks today; audiobooks reuse it).
- * One row follows a title from a member's request, through the admin's chosen
- * release, the qBittorrent download, the intake preview awaiting approval, and
- * the import job. See lib/wanted.ts.
- */
 export const wantedItems = sqliteTable(
   "wanted_items",
   {
-    id: text("id").primaryKey(), // uuid
-    kind: text("kind").notNull().default("book"), // book|audiobook
+    id: text("id").primaryKey(),
+    kind: text("kind").notNull().default("book"),
     title: text("title").notNull(),
     author: text("author"),
-    externalId: text("external_id"), // Open Library work id
-    // requested|grabbed|ready|importing|imported|failed|declined
+    externalId: text("external_id"),
     status: text("status").notNull().default("requested"),
     requestedBy: text("requested_by").notNull(),
     releaseTitle: text("release_title"),
     releaseFormat: text("release_format"),
     qbCategory: text("qb_category"),
-    torrentTag: text("torrent_tag"), // torhq-<id>; how the grab is found again in qBittorrent
+    torrentTag: text("torrent_tag"),
     torrentHash: text("torrent_hash"),
     libraryKey: text("library_key"),
     sourcePath: text("source_path"),
@@ -141,7 +121,6 @@ export const wantedItems = sqliteTable(
   }),
 );
 
-/** Applied forward-only schema migrations (see db/migrate.ts). */
 export const schemaMigrations = sqliteTable("schema_migrations", {
   version: integer("version").primaryKey(),
   name: text("name").notNull(),

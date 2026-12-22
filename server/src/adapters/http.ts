@@ -27,7 +27,6 @@ function buildUrl(base: string, path: string, query?: HttpOptions["query"]): str
 
 const SECRET_PARAM = /^(api_?key|apikey|key|token|access_token|auth|password|pass|secret)$/i;
 
-/** The URL with every credential-like query value masked, for messages a person or a log will see. */
 export function redactUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -40,7 +39,6 @@ export function redactUrl(url: string): string {
   }
 }
 
-/** Minimal typed HTTP client for adapters (JSON in/out, timeouts, errors). */
 export async function httpJson<T = unknown>(
   base: string,
   path: string,
@@ -62,9 +60,6 @@ export async function httpJson<T = unknown>(
   });
   const text = await res.body.text();
   if (res.statusCode >= 400) {
-    // 500 was too small: an upstream's JSON error body routinely exceeds it, and
-    // a truncated body cannot be JSON.parsed -- so the actual reason for the
-    // failure was being thrown away and replaced by the status line.
     throw new HttpError(`HTTP ${res.statusCode} for ${redactUrl(url)}`, res.statusCode, text.slice(0, 4000));
   }
   if (!text) return undefined as T;
@@ -76,6 +71,5 @@ export async function httpJson<T = unknown>(
 }
 
 export function basicAuth(secret: string): string {
-  // secret stored as "username:password"
   return "Basic " + Buffer.from(secret).toString("base64");
 }

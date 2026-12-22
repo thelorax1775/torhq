@@ -1,7 +1,3 @@
-/**
- * Sign-in / first-run admin creation. Rendered in place of the whole app, so
- * the requested URL is preserved and the user lands back on it after signing in.
- */
 import { useState, type FormEvent } from "react";
 import { apiSend, setCsrf } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";

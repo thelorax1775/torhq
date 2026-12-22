@@ -31,7 +31,6 @@ export function jobActivity(jobId: string): ActivityRow[] {
     .orderBy(desc(activity.createdAt)).all();
 }
 
-/** Recent entries of one kind, newest first. Feeds the Activity view's request list. */
 export function activityOfKind(kind: ActivityKind, sinceMs: number, limit = 200): ActivityRow[] {
   return getDb().select().from(activity)
     .where(and(eq(activity.kind, kind), gte(activity.createdAt, sinceMs)))

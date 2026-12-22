@@ -1,7 +1,6 @@
 import { httpJson } from "./http.js";
 import type { AdapterConfig, HealthResult, ServiceAdapter } from "./types.js";
 
-/** Jellyfin API. FUNCTIONAL: health + trigger library refresh (rescan). */
 export class JellyfinAdapter implements ServiceAdapter {
   readonly kind = "jellyfin";
   readonly status = "functional" as const;
@@ -18,7 +17,6 @@ export class JellyfinAdapter implements ServiceAdapter {
     }
   }
 
-  /** Ask Jellyfin to rescan all libraries after an intake import. */
   async refreshLibraries(): Promise<void> {
     await httpJson(this.cfg.baseUrl, "/Library/Refresh", { method: "POST", headers: this.hdr() });
   }

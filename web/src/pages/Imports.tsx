@@ -1,19 +1,3 @@
-/**
- * Imports to approve — finished book and audiobook downloads wait here, each with
- * its import preview, until the admin approves (or declines) them. Below that,
- * the manual intake form: TorHQ's own staging for the content the *arr stack
- * does not own: books,
- * manga, comics and music going into Kavita/Navidrome. It never touches a
- * Radarr/Sonarr/Lidarr library — those are owned end-to-end by the *arr
- * (search, grab, import, rename, placement), and the destination libraries
- * configured on the Libraries page only ever target Kavita or Navidrome.
- *
- * Preview is mandatory before commit: `POST /api/intake/preview` is a dry run
- * that validates both paths against the approved roots and shows exactly what
- * would move, and the commit button is disabled the moment the form no longer
- * matches the preview it was run against, so a stale preview can never be
- * used to justify a different import.
- */
 import { useState } from "react";
 import { apiSend } from "../lib/api.js";
 import { useMutation } from "../lib/useMutation.js";
@@ -65,9 +49,6 @@ const JOB_TONE: Record<string, Tone> = {
   completed: "ok", queued: "warn", running: "info", failed: "err", dead: "err",
 };
 
-/** Best-effort containment check so the boundary is visible before submit —
- *  the server's `safeResolve` is the actual authority (it also rejects
- *  symlink escapes this can't see). */
 function withinRoots(path: string, roots: string[]): boolean {
   const p = path.trim();
   if (!p || roots.length === 0) return true;
@@ -80,7 +61,6 @@ interface WaitingItem {
   preview?: { destPath: string; targetName: string; totalBytes: number; entries: unknown[]; importMode: string; warnings: string[] } | null;
 }
 
-/** Downloads TorHQ has previewed and that only need a yes or no. */
 function Waiting() {
   const books = usePolled<{ items: WaitingItem[] }>("/api/books/wanted", 15000);
   const audiobooks = usePolled<{ items: WaitingItem[] }>("/api/audiobooks/wanted", 15000);

@@ -1,15 +1,3 @@
-/**
- * Dashboard — the landing page.
- *
- * Answers, in priority order: (1) can a grab actually reach the library —
- * pipeline checks are what silently break imports, so they lead; (2) what is
- * happening right now — transfers and queue depth; (3) is anything broken —
- * service health, storage, failed intake jobs; (4) where to go next.
- *
- * Six independent polled queries, six independent `Async`s: one dead service
- * (an unreachable Lidarr, an unmounted disk) degrades its own card only, it
- * never blanks the rest of the page.
- */
 import { usePolled } from "../lib/usePolled.js";
 import { bytes, speed, percent, plural } from "../lib/format.js";
 import {
@@ -59,7 +47,6 @@ const KIND_LABEL: Record<string, string> = {
 
 interface Disk { path: string; totalBytes: number; freeBytes: number }
 interface StorageResponse { disks: Disk[] }
-/** Used-fraction thresholds for calling out a disk that's actually at risk. */
 function diskTone(used: number): "ok" | "warn" | "err" | undefined {
   if (used >= 0.9) return "err";
   if (used >= 0.75) return "warn";
@@ -125,7 +112,7 @@ export function Dashboard() {
         />
       </div>
 
-      {/* Priority 1: this is what actually breaks imports, silently. */}
+      {}
       <Card
         title="Pipeline health"
         subtitle="Can a completed grab actually reach the right *arr, in a directory it can see?"
@@ -175,7 +162,7 @@ export function Dashboard() {
         </Async>
       </Card>
 
-      {/* Priority 2: what's actually moving right now. */}
+      {}
       <div className="grid-2">
         <Card title="Downloads" icon="download" actions={<LinkButton to="/transfers" icon="external" size="sm">Open</LinkButton>}>
           <Async q={downloads} what="qBittorrent data">
@@ -258,7 +245,7 @@ export function Dashboard() {
         </Card>
       </div>
 
-      {/* Priority 3: is anything broken. */}
+      {}
       <div className="grid-3">
         <Card title="Service health" icon="plug" actions={<LinkButton to="/services" icon="external" size="sm">Manage</LinkButton>}>
           <Async q={health} what="service health">
@@ -334,7 +321,7 @@ export function Dashboard() {
         </Card>
       </div>
 
-      {/* Priority 4: where to go next. */}
+      {}
       <Card title="Get something new">
         <div className="row">
           <LinkButton to="/search" icon="search" variant="primary">Search for a release</LinkButton>

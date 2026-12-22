@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Back up TorHQ state (SQLite db + env file). Media libraries are NOT included.
 set -euo pipefail
-# Everything written here (the DB copy, the env file holding TORHQ_MASTER_KEY, the
-# tarball, a newly created destination directory) is owner-only from the first byte.
 umask 077
 DEST="${1:-/srv/torhq/backups}"
 APP="${TORHQ_APP_DIR:-/srv/torhq/app}"
@@ -11,18 +8,12 @@ ENV_FILE="${TORHQ_ENV_FILE:-/etc/torhq/torhq.env}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "${DEST}"
 
-# One-second resolution means two runs in the same second (the update worker and
-# cron both call this script) would pick the same names and the second run's
-# tarball would silently replace the first. Keep the plain name when it is free
-# and otherwise suffix -2, -3, ... so every run keeps its own archive.
 SUFFIX=1
 while [ -e "${DEST}/torhq-${STAMP}.tar.gz" ]; do
   SUFFIX=$((SUFFIX + 1))
   STAMP="${STAMP}-${SUFFIX}"
 done
 
-# A run leaves only the finished tarball: on any exit remove the loose copies, the
-# SQLite -shm/-wal sidecars the verification step creates, and a half-written tarball.
 DONE=0
 cleanup() {
   rm -f "${DEST}/torhq-${STAMP}.db" "${DEST}/torhq-${STAMP}.db-shm" \
@@ -32,16 +23,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Online, consistent, WAL-safe backup.
-#
-# This must never be a plain `cp` of the .db file: TorHQ runs in WAL mode, so a
-# live database keeps most of its content in the -wal sidecar and the main file
-# alone can be a near-empty 4 KB stub. Copying it produces a backup that looks
-# plausible and restores to nothing.
-#
-# The sqlite3 CLI is not a dependency of TorHQ and is absent from the standard
-# LXC install, so better-sqlite3's backup API — which ships with the app — is the
-# primary path, and sqlite3 is only the fallback.
 if [ -f "${APP}/node_modules/better-sqlite3/package.json" ]; then
   node -e '
     const Database = require(process.argv[1] + "/node_modules/better-sqlite3");
@@ -58,8 +39,6 @@ else
   exit 1
 fi
 
-# A backup that restores to an empty database is worse than no backup, because
-# it is only discovered at restore time. Verify before declaring success.
 USERS="$(node -e '
   const Database = require(process.argv[1] + "/node_modules/better-sqlite3");
   const db = new Database(process.argv[2], { readonly: true });

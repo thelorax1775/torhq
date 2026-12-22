@@ -10,13 +10,6 @@ import {
 import type { AppContext } from "../lib/context.js";
 import { ARR_SERVICES } from "./downloads.js";
 
-/**
- * Pipeline health: does a grab actually reach the right *arr and land in the
- * right directory? Every route here is diagnostic. The checks read *arr and
- * qBittorrent configuration and report concrete mismatches with a fix — TorHQ
- * never repairs one silently, and `manual-import` only asks the owning *arr to
- * re-scan a download it already owns. TorHQ moves no files.
- */
 const ManualImportBody = z.object({
   service: z.enum(ARR_SERVICES),
   downloadId: z.string().min(1).max(128),
@@ -26,17 +19,13 @@ export function pipelineRoutes(app: FastifyInstance, ctx: AppContext): void {
   const guard = { preHandler: [app.requireAuth, app.requireAdmin, app.requireCsrf] };
   const arrAdapter = (kind: ArrFlavor) => getAdapter(kind, ctx.masterKey) as ArrAdapter | null;
 
-  // Read-only end-to-end verification of the grab → download → import path.
   app.get("/api/pipeline/check", { preHandler: [app.requireAuth, app.requireAdmin] }, async () => {
-    // qBittorrent first: its save paths are what each *arr is then asked to look
-    // for, which is the one check that needs both sides of the pipeline at once.
     const qb = await qbSnapshot(getAdapter("qbittorrent", ctx.masterKey) as QbittorrentAdapter | null);
     const savePaths = downloadPaths(qb);
     const arrs = await Promise.all(ARR_SERVICES.map((s) => arrSnapshot(s, arrAdapter(s), savePaths)));
     return { checks: buildPipelineChecks({ qb, arrs }) };
   });
 
-  // Downloads the *arr finished but could not import.
   app.get("/api/pipeline/failed-imports", { preHandler: [app.requireAuth, app.requireAdmin] }, async () => {
     const items: FailedImport[] = [];
     const unavailable: Array<{ service: ArrFlavor; detail: string }> = [];
@@ -54,8 +43,6 @@ export function pipelineRoutes(app: FastifyInstance, ctx: AppContext): void {
     return { items, unavailable };
   });
 
-  // Ask the owning *arr to import a completed download again. The *arr does the
-  // scanning, moving and renaming; TorHQ only points it at its own output path.
   app.post("/api/pipeline/manual-import", guard, async (req, reply) => {
     const body = ManualImportBody.parse(req.body);
     const arr = arrAdapter(body.service);
@@ -80,11 +67,6 @@ export function pipelineRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 }
 
-/**
- * Read everything the checks need from qBittorrent. Categories are the load-
- * bearing part: without them the client counts as unreachable, while a missing
- * preference or torrent list only weakens individual checks.
- */
 async function qbSnapshot(qb: QbittorrentAdapter | null): Promise<QbSnapshot> {
   if (!qb) return { configured: false };
   const [categories, prefs, torrents] = await Promise.allSettled([
@@ -102,11 +84,6 @@ async function qbSnapshot(qb: QbittorrentAdapter | null): Promise<QbSnapshot> {
   };
 }
 
-/**
- * Read one *arr's pipeline configuration. Each endpoint is settled separately so
- * a single permission-denied call degrades one check instead of the service; if
- * nothing answered at all, the *arr itself is down.
- */
 async function arrSnapshot(
   service: ArrFlavor, arr: ArrAdapter | null, savePaths: string[],
 ): Promise<ArrSnapshot> {
@@ -129,25 +106,12 @@ async function arrSnapshot(
   };
 }
 
-/** Every distinct directory qBittorrent writes into, deepest duplicates removed. */
 function downloadPaths(qb: QbSnapshot): string[] {
   const paths = Object.values(qb.categories ?? {}).map((c) => c.savePath);
   if (qb.defaultSavePath) paths.push(qb.defaultSavePath);
   return [...new Set(paths.filter((p): p is string => typeof p === "string" && p.trim().length > 0))];
 }
 
-/**
- * Ask the *arr to browse each save path, and its parent, through its own
- * filesystem. Listing the parent rather than only the path is what separates the
- * two failures that look identical from outside: a category directory that
- * qBittorrent has simply not created yet (parent visible) from a download
- * directory that was never mounted into the container at all (parent missing).
- * An empty directory and a non-existent one both list as empty, so the child
- * listing alone cannot tell them apart.
- *
- * A browse call that throws means visibility is unknown, which is reported as
- * undefined rather than as a failure.
- */
 async function probeVisibility(
   arr: ArrAdapter, savePaths: string[],
 ): Promise<Array<{ path: string; visible: boolean; parentVisible: boolean }> | undefined> {
@@ -166,7 +130,6 @@ async function probeVisibility(
       return {
         path,
         visible: has(siblings, trimmed),
-        // The root is always "visible"; otherwise the parent must list under its own parent.
         parentVisible: parent === "/" || has(parentSiblings, parent),
       };
     }));

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isBusy, readUpdateView, requestUpdate, updateDir } from "../server/src/lib/updater.js";
 
-// lib/updater.ts only reads/writes files under <data>/update; everything here lives in temp dirs.
 const roots: string[] = [];
 afterAll(() => { for (const d of roots) rmSync(d, { recursive: true, force: true }); });
 

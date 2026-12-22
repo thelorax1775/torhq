@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock the adapter HTTP client so we can drive Radarr/Sonarr/Lidarr responses
-// and assert exactly what TorHQ would send — no network.
 const { httpJson } = vi.hoisted(() => ({ httpJson: vi.fn() }));
 vi.mock("../server/src/adapters/http.js", () => ({
   httpJson,
@@ -24,7 +22,7 @@ describe("ArrAdapter API versioning", () => {
     const paths = httpJson.mock.calls.map((c) => c[1]);
     expect(paths[0]).toBe("/api/v3/system/status");
     expect(paths[1]).toBe("/api/v3/system/status");
-    expect(paths[2]).toBe("/api/v1/system/status"); // Lidarr is v1, not v3
+    expect(paths[2]).toBe("/api/v1/system/status");
   });
 });
 
@@ -32,7 +30,7 @@ describe("searchCandidates", () => {
   it("normalizes Radarr lookups and drops entries without a stable selector", async () => {
     httpJson.mockResolvedValue([
       { title: "Blade Runner 2049", year: 2017, tmdbId: 335984, images: [{ coverType: "poster", remoteUrl: "u" }] },
-      { title: "No Id Here" }, // no tmdbId -> dropped
+      { title: "No Id Here" },
     ]);
     const cands = await new ArrAdapter("radarr", cfg).searchCandidates("blade runner");
     expect(cands).toHaveLength(1);
@@ -70,7 +68,7 @@ describe("addSelected never adds the first hit", () => {
     const post = httpJson.mock.calls.find((c) => c[2]?.method === "POST")!;
     expect(post[1]).toBe("/api/v3/movie");
     const body = post[2].body;
-    expect(body.tmdbId).toBe(335984); // the SELECTED one, not the first (111)
+    expect(body.tmdbId).toBe(335984);
     expect(body.qualityProfileId).toBe(3);
     expect(body.rootFolderPath).toBe("/movies");
     expect(body.addOptions).toEqual({ searchForMovie: true });
@@ -89,7 +87,6 @@ describe("addSelected never adds the first hit", () => {
       term: "x", selectionId: "tmdb:5", qualityProfileId: 1, rootFolderPath: "/m",
     });
     expect(created.id).toBe(99);
-    // No POST was made.
     expect(httpJson.mock.calls.some((c) => c[2]?.method === "POST")).toBe(false);
   });
 });
@@ -140,6 +137,6 @@ describe("Lidarr flavor-specific add", () => {
     expect(await new ArrAdapter("lidarr", cfg).metadataProfiles()).toHaveLength(1);
     httpJson.mockClear();
     expect(await new ArrAdapter("radarr", cfg).metadataProfiles()).toEqual([]);
-    expect(httpJson).not.toHaveBeenCalled(); // no request for non-Lidarr
+    expect(httpJson).not.toHaveBeenCalled();
   });
 });

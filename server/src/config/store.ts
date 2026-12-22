@@ -15,12 +15,11 @@ export interface DecryptedService {
   kind: string;
   label: string;
   baseUrl: string;
-  secret: string; // apiKey or "user:pass" depending on adapter
+  secret: string;
   enabled: boolean;
   extra: Record<string, unknown>;
 }
 
-/** Persist a service config, encrypting its secret. Never stores plaintext. */
 export function upsertService(
   input: { kind: string; label: string; baseUrl: string; secret?: string; enabled?: boolean; extra?: Record<string, unknown> },
   masterKey: Buffer,
@@ -29,8 +28,7 @@ export function upsertService(
   const existing = db.select().from(services).where(eq(services.kind, input.kind)).get();
   const secretEnc = input.secret
     ? encryptSecret(input.secret, masterKey)
-    : existing?.secretEnc ?? null; // keep prior secret if not re-sent
-  // Merge typed extra config, retaining write-only secrets (e.g. webhook token).
+    : existing?.secretEnc ?? null;
   const existingExtra: Record<string, unknown> = existing?.extraJson ? JSON.parse(existing.extraJson) : {};
   const mergedExtra = mergeExtra(input.kind, input.extra, existingExtra);
   const row = {
@@ -63,7 +61,6 @@ export function getServiceDecrypted(kind: string, masterKey: Buffer): DecryptedS
   };
 }
 
-/** Public/browser-safe view: secrets are masked, never returned in full. */
 export function listServicesSafe(): Array<
   Pick<Service, "kind" | "label" | "baseUrl" | "enabled" | "lastHealthy" | "lastStatus">
   & { secretMask: string | null; extra: Record<string, unknown> }
@@ -77,7 +74,6 @@ export function listServicesSafe(): Array<
     lastHealthy: r.lastHealthy,
     lastStatus: r.lastStatus,
     secretMask: r.secretEnc ? "••••••••" : null,
-    // Secret extra fields (e.g. slskd webhookToken) are projected to booleans.
     extra: safeExtra(r.kind, r.extraJson ? JSON.parse(r.extraJson) : {}),
   }));
 }
@@ -105,16 +101,10 @@ export function getLibrary(key: string): Library | undefined {
   return getDb().select().from(libraries).where(eq(libraries.key, key)).get();
 }
 
-/**
- * Forget a destination library. Returns false when there was nothing to remove.
- * Only the definition goes — no file on disk is touched, and completed jobs keep
- * their `libraryKey` as a record of where content actually went.
- */
 export function deleteLibrary(key: string): boolean {
   return getDb().delete(libraries).where(eq(libraries.key, key)).run().changes > 0;
 }
 
-/** Jobs that would be left pointing at nothing if this library disappeared. */
 export function activeJobsForLibrary(key: string): number {
   const rows = getDb().select().from(jobs)
     .where(and(eq(jobs.libraryKey, key), inArray(jobs.status, ["queued", "running"])))

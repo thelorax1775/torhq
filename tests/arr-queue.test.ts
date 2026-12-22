@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock the adapter HTTP client so we can drive Radarr/Sonarr/Lidarr queue
-// responses and assert exactly what TorHQ would send — no network.
 const { httpJson } = vi.hoisted(() => ({ httpJson: vi.fn() }));
 vi.mock("../server/src/adapters/http.js", () => ({
   httpJson,
@@ -15,7 +13,6 @@ const cfg = { baseUrl: "http://arr.local", secret: "APIKEY" };
 
 beforeEach(() => httpJson.mockReset());
 
-/** The most recent call's [base, path, opts] triple. */
 const lastCall = () => httpJson.mock.calls.at(-1)!;
 
 describe("ArrAdapter.queue", () => {
@@ -31,7 +28,7 @@ describe("ArrAdapter.queue", () => {
     expect(lastCall()[2].query).toMatchObject({ includeUnknownSeriesItems: true, includeEpisode: true });
 
     await new ArrAdapter("lidarr", cfg).queue();
-    expect(lastCall()[1]).toBe("/api/v1/queue"); // Lidarr is v1, not v3
+    expect(lastCall()[1]).toBe("/api/v1/queue");
     expect(lastCall()[2].query).toMatchObject({ includeUnknownArtistItems: true, includeAlbum: true });
   });
 
@@ -72,8 +69,6 @@ describe("ArrAdapter.queue", () => {
   });
 
   it("resolves to an empty list when the app answers with an empty body", async () => {
-    // httpJson returns undefined for an empty body; that must not mark the app
-    // unavailable, it just means nothing is downloading.
     httpJson.mockResolvedValue(undefined);
     await expect(new ArrAdapter("radarr", cfg).queue()).resolves.toEqual([]);
 
@@ -90,7 +85,6 @@ describe("ArrAdapter.removeFromQueue", () => {
     expect(path).toBe("/api/v3/queue/12");
     expect(opts.method).toBe("DELETE");
     expect(opts.query.removeFromClient).toBe(true);
-    // Sent under both spellings so one call works across *arr generations.
     expect(opts.query.blocklist).toBe(false);
     expect(opts.query.blacklist).toBe(false);
   });
@@ -132,7 +126,6 @@ describe("ArrAdapter.rescanDownload", () => {
       path: "/downloads/radarr/Blade Runner 2049",
       downloadClientId: "ABC",
     });
-    // No importMode: the *arr's configured copy/hardlink behaviour stays in charge.
     expect(opts.body).not.toHaveProperty("importMode");
   });
 

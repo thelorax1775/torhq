@@ -1,12 +1,3 @@
-/**
- * Discover — browse what's out there, instead of searching for a name.
- *
- * Movies and TV come from TMDB, games from RAWG. Opening a title shows the same
- * detail sheet as the Search hub, with the same single action (Add for an
- * admin, Request for a member); there are no separate hand-offs here.
- *
- * Every filter lives in the URL, so a view is a link you can bookmark or send.
- */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { usePolled } from "../lib/usePolled.js";
@@ -68,7 +59,6 @@ const LIST_LABEL: Record<string, string> = {
   new: "New releases",
 };
 
-/** Map a browsed title to the hub's result shape. Movies key on TMDB; a show needs its TVDB id first. */
 function toHubResult(item: Item, id: string): HubResult {
   return {
     kind: item.kind, id, title: item.title, year: item.year, poster: item.poster, overview: item.overview,
@@ -112,7 +102,6 @@ export function Discover({ role }: { role: Role }) {
   })();
   const browseQ = usePolled<BrowseResponse>(browsePath, 0);
 
-  /** Change some filters; any change but paging goes back to page one. */
   function update(next: Record<string, string | null>) {
     const p = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) {
@@ -123,7 +112,6 @@ export function Discover({ role }: { role: Role }) {
   }
 
   function chooseKind(k: Kind) {
-    // Lists, genres and platforms mean different things per kind; start clean.
     setParams(new URLSearchParams({ kind: k }));
   }
 
@@ -325,11 +313,6 @@ function PosterCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
   );
 }
 
-/**
- * Resolve the hub id and current status for a browsed title, then hand over to
- * the hub's own sheet. Movies need nothing extra; a show needs the TVDB id that
- * only the detail call carries; games use the RAWG id as is.
- */
 function DiscoverSheet({ item, isAdmin, override, onClose, onAdded }: {
   item: Item; isAdmin: boolean; override?: Status; onClose: () => void;
   onAdded: (r: HubResult, status: Status, message: string) => void;
@@ -337,7 +320,6 @@ function DiscoverSheet({ item, isAdmin, override, onClose, onAdded }: {
   const needsDetail = item.kind === "tv";
   const detailQ = usePolled<{ item: Detail }>(needsDetail ? `/api/catalogue/details?kind=tv&id=${item.id}` : null, 0);
   const hubId = item.kind === "movie" ? `tmdb:${item.id}` : item.kind === "tv" ? detailQ.data?.item.selectionId : item.id;
-  // The hub's own item call knows the real status (requested, downloading...), not just "in library".
   const hubQ = usePolled<{ item: HubResult }>(hubId ? `/api/hub/item?kind=${item.kind}&id=${encodeURIComponent(hubId)}` : null);
 
   if (needsDetail && !hubId) {

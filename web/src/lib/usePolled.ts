@@ -1,32 +1,11 @@
-/**
- * The SPA's only data-fetching layer.
- *
- * `usePolled(path, intervalMs)` subscribes a component to a shared cache entry
- * keyed by request path. Properties that matter:
- *
- *  - **in-flight dedupe** — N components asking for the same path share one
- *    request, and a manual refresh during an in-flight request joins it;
- *  - **visibility-aware** — timers are cleared while the tab is hidden and the
- *    data is refreshed immediately when it comes back, so a wall display or a
- *    background tab never hammers qBittorrent;
- *  - **stale surface** — a failed refresh keeps the previous data and exposes
- *    `error` + `updatedAt` so the UI can show "showing data from 30s ago";
- *  - **manual refresh + invalidate** — mutations call `invalidate(prefix)` to
- *    pull fresh data for every affected path.
- *
- * Pages never call `fetch` or set up their own intervals.
- */
 import { useCallback, useSyncExternalStore } from "react";
 import { api, toApiError, type ApiError } from "./api.js";
 
 export interface Polled<T> {
   data: T | null;
   error: ApiError | null;
-  /** True while a request is in flight (initial load *or* a refresh). */
   loading: boolean;
-  /** True on the very first load, when there is nothing to show yet. */
   initial: boolean;
-  /** Epoch ms of the last successful load, or null. */
   updatedAt: number | null;
   refresh: () => Promise<void>;
 }
@@ -42,7 +21,7 @@ interface Entry {
   key: string;
   snapshot: Snapshot;
   inflight: Promise<void> | null;
-  listeners: Map<() => void, number>; // listener -> desired interval (ms)
+  listeners: Map<() => void, number>;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -65,7 +44,7 @@ function publish(e: Entry, patch: Partial<Snapshot>): void {
 
 function fetchEntry(key: string): Promise<void> {
   const e = getEntry(key);
-  if (e.inflight) return e.inflight; // dedupe: join the request already running
+  if (e.inflight) return e.inflight;
   publish(e, { loading: true });
   e.inflight = api(key)
     .then((data) => { e.snapshot = { data, error: null, loading: true, updatedAt: Date.now() }; })
@@ -78,11 +57,6 @@ function fetchEntry(key: string): Promise<void> {
   return e.inflight;
 }
 
-/**
- * Global multiplier on every poll interval, set from the user's preferences.
- * Manual refreshes and mutation invalidations ignore it — it only stretches the
- * background cadence, for slow stacks or an always-on wall display.
- */
 let pollRate = 1;
 
 export function setPollRate(n: number): void {
@@ -90,7 +64,6 @@ export function setPollRate(n: number): void {
   for (const e of entries.values()) if (e.listeners.size) schedule(e);
 }
 
-/** Chained timeout (not setInterval) so a slow response never stacks requests. */
 function schedule(e: Entry): void {
   if (e.timer) { clearTimeout(e.timer); e.timer = null; }
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -104,7 +77,6 @@ function schedule(e: Entry): void {
 function subscribe(key: string, intervalMs: number, listener: () => void): () => void {
   const e = getEntry(key);
   e.listeners.set(listener, intervalMs);
-  // Load on first mount, or when the cached copy predates the poll interval.
   const stale = e.snapshot.updatedAt == null
     || (intervalMs > 0 && Date.now() - e.snapshot.updatedAt > intervalMs);
   if (!e.inflight && stale) void fetchEntry(key);
@@ -122,21 +94,16 @@ if (typeof document !== "undefined") {
       if (document.visibilityState === "hidden") {
         if (e.timer) { clearTimeout(e.timer); e.timer = null; }
       } else {
-        void fetchEntry(e.key); // catch up immediately on return
+        void fetchEntry(e.key);
       }
     }
   });
 }
 
-/** Force a refetch of one exact path (no-op if nothing is subscribed to it). */
 export function refreshPath(path: string): Promise<void> {
   return fetchEntry(path);
 }
 
-/**
- * Refetch every live entry whose path starts with `prefix`. Called after a
- * mutation, e.g. `invalidate("/api/downloads")`.
- */
 export function invalidate(...prefixes: string[]): Promise<void> {
   const jobs: Array<Promise<void>> = [];
   for (const e of entries.values()) {
@@ -146,7 +113,6 @@ export function invalidate(...prefixes: string[]): Promise<void> {
   return Promise.all(jobs).then(() => undefined);
 }
 
-/** Drop everything — used on logout so a new session never sees stale data. */
 export function resetCache(): void {
   for (const e of entries.values()) {
     if (e.timer) clearTimeout(e.timer);
@@ -156,11 +122,6 @@ export function resetCache(): void {
   }
 }
 
-/**
- * @param path  request path, or `null` to disable (e.g. before a query term
- *              exists). A disabled hook never fetches and reports empty state.
- * @param intervalMs  poll interval; `0` = fetch once, refresh only on demand.
- */
 export function usePolled<T = unknown>(path: string | null, intervalMs = 0): Polled<T> {
   const sub = useCallback(
     (listener: () => void) => (path ? subscribe(path, intervalMs, listener) : () => {}),

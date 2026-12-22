@@ -4,14 +4,6 @@ import type { CatalogueDetail, CatalogueItem, CataloguePage } from "../adapters/
 import type { OpenLibraryWork } from "../adapters/openlibrary.js";
 import type { WantedStatus } from "./wanted.js";
 
-/**
- * The hub: one search across every media kind, and one detail view, both
- * answering "do we already have it?". Read-only. The owner app does the adding;
- * this module only asks (see docs/vision.md, "Who owns what").
- *
- * Everything the hub talks to comes in through `HubDeps`, so tests drive it with
- * plain mocks and the route wires in the real adapters.
- */
 
 export const HUB_KINDS = ["movie", "tv", "music", "game", "book", "audiobook"] as const;
 export type HubKind = (typeof HUB_KINDS)[number];
@@ -24,7 +16,6 @@ export const OWNER: Record<HubKind, HubOwner> = {
 
 export interface HubResult {
   kind: HubKind;
-  /** Stable per kind: tmdb:N (movie), tvdb:N (tv), mbid:X (music), RAWG id (game), Open Library work id (book/audiobook). */
   id: string;
   title: string;
   year?: number;
@@ -33,7 +24,6 @@ export interface HubResult {
   overview?: string;
   status: HubStatus;
   owner: HubOwner;
-  /** True when the owner app is ready to take it and it is not already held or on its way. */
   actionable: boolean;
 }
 
@@ -47,11 +37,9 @@ export interface HubAddOptions {
   service: HubOwner;
   qualityProfileId?: number;
   metadataProfileId?: number;
-  /** Admin only: members never see filesystem paths. */
   rootFolderPath?: string;
   monitored: boolean;
   searchNow: boolean;
-  /** Where the defaults came from: the saved ones, or the *arr's first choice. */
   basis: "saved" | "arr-first" | "none";
 }
 
@@ -60,12 +48,10 @@ export interface HubItem extends HubResult {
   genres: string[];
   seasons?: ArrSeason[];
   albums?: ArrAlbum[];
-  /** The *arr's own library id when it holds the title. */
   libraryId?: number;
   addOptions?: HubAddOptions;
 }
 
-/** Only the slice of each adapter the hub uses, so it can be mocked. */
 export interface HubDeps {
   arr(service: "radarr" | "sonarr" | "lidarr"): Pick<ArrAdapter, "lookupHits" | "queue" | "albums" | "qualityProfiles" | "rootFolders" | "metadataProfiles"> | null;
   tmdb(): { search(kind: "movie" | "tv", q: string): Promise<CataloguePage>; details(kind: "movie" | "tv", id: string): Promise<CatalogueDetail> } | null;
@@ -75,31 +61,21 @@ export interface HubDeps {
     search(q: string): Promise<OpenLibraryWork[]>;
     work(id: string): Promise<OpenLibraryWork | null>;
   };
-  /**
-   * Books only (optional: without it books stay `unknown` and not actionable).
-   * `libraryTitles` asks Kavita and/or Calibre-Web what they hold, or null when
-   * neither is configured. `wanted` is TorHQ's own request/grab record.
-   */
   books?: {
-    /** True when Prowlarr and qBittorrent are configured, so an Add can actually run. */
     ready(): boolean;
     libraryTitles(q: string): Promise<string[] | null>;
     wanted(externalId: string): { status: WantedStatus } | undefined;
   };
-  /** Audiobooks: the same shape as `books`, answered by Audiobookshelf's own search. */
   audiobooks?: {
     ready(): boolean;
     libraryTitles(q: string): Promise<string[] | null>;
     wanted(externalId: string): { status: WantedStatus } | undefined;
   };
-  /** Games: no library to ask; TorHQ's own request record and whether a grab can run. */
   games?: {
     ready(): boolean;
     wanted(externalId: string): { status: WantedStatus } | undefined;
   };
-  /** Saved placement defaults for an *arr (from its service config). */
   savedDefaults(service: "radarr" | "sonarr" | "lidarr"): { rootFolderPath?: string; qualityProfileId?: number; metadataProfileId?: number };
-  /** Per-source budget; a source that exceeds it degrades instead of stalling the request. */
   timeoutMs: number;
 }
 
@@ -107,7 +83,6 @@ const PER_KIND_LIMIT = 8;
 
 class SourceUnavailable extends Error {}
 
-/** A reason safe to show a member: no URLs, hosts, keys or upstream bodies. */
 export function describeFailure(e: unknown, timeoutMs: number): string {
   if (e instanceof SourceUnavailable) return e.message;
   if (e instanceof HttpError) return `the service answered HTTP ${e.statusCode}`;
@@ -122,7 +97,6 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, timer]).finally(() => clearTimeout(t));
 }
 
-/** Map the *arr's own facts about a title to the one status the UI shows. */
 export function statusFor(hit: { libraryId?: number; monitored: boolean; fileCount: number }, queued: boolean): HubStatus {
   if (hit.libraryId === undefined) return "none";
   if (queued) return "downloading";
@@ -133,7 +107,6 @@ export function statusFor(hit: { libraryId?: number; monitored: boolean; fileCou
 const actionableFor = (status: HubStatus, ownerReady: boolean) =>
   ownerReady && (status === "none" || status === "missing" || status === "unknown");
 
-/** libraryIds the *arr's queue says are being downloaded; empty if the queue can't be read. */
 async function queuedIds(a: NonNullable<ReturnType<HubDeps["arr"]>>): Promise<Set<number>> {
   try {
     const items: ArrQueueItem[] = await a.queue();
@@ -145,7 +118,6 @@ async function queuedIds(a: NonNullable<ReturnType<HubDeps["arr"]>>): Promise<Se
 
 const ARR_OF = { movie: "radarr", tv: "sonarr", music: "lidarr" } as const;
 
-/** The lookup term that finds exactly one title in each *arr, from a hub id. */
 function lookupTerm(kind: "movie" | "tv" | "music", id: string): string | null {
   const m = /^(tmdb|tvdb|mbid):(.+)$/.exec(id);
   if (!m) return null;
@@ -170,14 +142,11 @@ function fromCatalogue(kind: "movie" | "tv" | "game", item: CatalogueItem, owner
     kind, id, title: item.title, year: item.year,
     subtitle: item.platforms?.length ? item.platforms.join(", ") : item.genres[0],
     poster: item.poster, overview: item.overview,
-    // Without the owning app nothing can say whether we hold it. A TV show found
-    // only on TMDB has no TVDB id either, so it cannot be added from here.
     status: "unknown", owner: OWNER[kind],
     actionable: kind === "tv" ? false : actionableFor("unknown", ownerReady),
   };
 }
 
-/** A game: ready when Prowlarr and qBittorrent can grab it, and badged from TorHQ's own request record. */
 function fromGame(deps: HubDeps, item: CatalogueItem): HubResult {
   const base = fromCatalogue("game", item, deps.games ? deps.games.ready() : false);
   const w = deps.games?.wanted(item.id);
@@ -186,13 +155,11 @@ function fromGame(deps: HubDeps, item: CatalogueItem): HubResult {
   return { ...base, status, actionable: actionableFor(status, true) };
 }
 
-/** Case/punctuation/article-insensitive form, for "is this the same book". */
 function normTitle(s: string): string {
   return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ").replace(/^(the|a|an) /, "").trim();
 }
 
-/** A library entry is this book when its name is the title, optionally followed by the author. */
 export function libraryHolds(libraryTitles: string[], title: string, author?: string): boolean {
   const want = new Set([normTitle(title)]);
   if (author) {
@@ -218,7 +185,6 @@ function fromBook(
   kind: "book" | "audiobook", w: OpenLibraryWork,
   books?: { ready: boolean; held: string[] | null; wanted?: { status: WantedStatus } },
 ): HubResult {
-  // Without the owning library's answer nothing can say whether we hold it, and without a grab path the button would be dead.
   const status: HubStatus = books ? bookStatus(w, books.held, books.wanted) : "unknown";
   return {
     kind, id: w.id, title: w.title, year: w.year, subtitle: w.author, poster: w.poster, overview: w.overview,
@@ -227,7 +193,6 @@ function fromBook(
   };
 }
 
-/** What the libraries hold for a book search; a library that is down is "unknown", never an error. */
 async function bookContext(deps: HubDeps, q: string, kind: "book" | "audiobook" = "book"): Promise<{ ready: boolean; held: string[] | null } | undefined> {
   const src = kind === "audiobook" ? deps.audiobooks : deps.books;
   if (!src) return undefined;
@@ -271,7 +236,6 @@ async function searchKind(deps: HubDeps, kind: HubKind, q: string): Promise<HubR
   }
 }
 
-/** Alternate between kinds so the best of each shows first, rather than one kind burying the rest. */
 function interleave(groups: HubResult[][]): HubResult[] {
   const out: HubResult[] = [];
   for (let i = 0; groups.some((g) => i < g.length); i++) {
@@ -283,7 +247,7 @@ function interleave(groups: HubResult[][]): HubResult[] {
 export async function hubSearch(
   deps: HubDeps, q: string, kinds: readonly HubKind[],
 ): Promise<{ results: HubResult[]; sources: HubSource[] }> {
-  const wanted = HUB_KINDS.filter((k) => kinds.includes(k)); // canonical order, deduped
+  const wanted = HUB_KINDS.filter((k) => kinds.includes(k));
   const settled = await Promise.all(wanted.map(async (kind) => {
     try {
       const rows = await withTimeout(searchKind(deps, kind, q), deps.timeoutMs);
@@ -308,7 +272,7 @@ async function addOptionsFor(deps: HubDeps, service: "radarr" | "sonarr" | "lida
     if (qualityProfileId === undefined) { qualityProfileId = (await a.qualityProfiles())[0]?.id; usedFirst = true; }
     if (rootFolderPath === undefined) { rootFolderPath = (await a.rootFolders())[0]?.path; usedFirst = true; }
     if (service === "lidarr" && metadataProfileId === undefined) { metadataProfileId = (await a.metadataProfiles())[0]?.id; usedFirst = true; }
-  } catch { /* leave what we have: the sheet can still show the item */ }
+  } catch {  }
   const basis = usedFirst ? "arr-first" : "saved";
   return {
     ...base, basis,
@@ -360,7 +324,6 @@ export async function hubItem(deps: HubDeps, kind: HubKind, id: string, isAdmin:
 
   const w = await run(deps.openLibrary.work(id));
   if (!w) throw new HubItemError("not found", 404);
-  // The work record carries no author; the search by title does, and is what the library check needs.
   const src = kind === "audiobook" ? deps.audiobooks : deps.books;
   const ctx = await run(bookContext(deps, w.title, kind as "book" | "audiobook").then((c) => c ?? null));
   return {

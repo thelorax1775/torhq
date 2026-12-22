@@ -2,12 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { httpJson } from "./http.js";
 import type { AdapterConfig, HealthResult, ServiceAdapter } from "./types.js";
 
-/**
- * Navidrome via the Subsonic API. FUNCTIONAL: health (ping) + startScan trigger.
- * secret stored as "username:password". Subsonic uses salted token auth.
- * Navidrome also watches its music dir and rescans on schedule; startScan just
- * makes the post-import refresh immediate.
- */
 export class NavidromeAdapter implements ServiceAdapter {
   readonly kind = "navidrome";
   readonly status = "functional" as const;

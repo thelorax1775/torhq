@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# ---------------------------------------------------------------------------
-# TorHQ — NFS/SMB share mounter for Proxmox VE.
-#
-# Run this ON the Proxmox VE host (as root). It mounts an NFS or SMB (CIFS)
-# share on the host, makes it persistent (fstab), and optionally bind-mounts it
-# into an LXC container (e.g. the one running qBittorrent) so downloads land on
-# your NAS. This is the correct pattern for unprivileged LXCs, which cannot
-# mount network filesystems themselves.
-#
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/thelorax1775/torhq/main/scripts/mount-share.sh)"
-#
-# Interactive by default; drive it unattended with the TORHQ_* env vars below
-# plus TORHQ_NONINTERACTIVE=1. Self-contained — no third-party framework.
-# ---------------------------------------------------------------------------
 set -euo pipefail
 
 if [[ -t 1 ]]; then
@@ -24,16 +10,15 @@ warn()   { echo "${YW}warn${NC} $*"; }
 die()    { echo "${RD}error${NC} $*" >&2; exit 1; }
 cancel() { echo "${RD}Cancelled.${NC}" >&2; exit 1; }
 
-# ---- defaults (override via env) ------------------------------------------
-TYPE="${TORHQ_SHARE_TYPE:-}"         # nfs | cifs
-REMOTE="${TORHQ_SHARE_REMOTE:-}"     # nfs: server:/export   cifs: //server/share
-NAME="${TORHQ_SHARE_NAME:-}"         # short name -> /mnt/torhq-shares/<name>
+TYPE="${TORHQ_SHARE_TYPE:-}"
+REMOTE="${TORHQ_SHARE_REMOTE:-}"
+NAME="${TORHQ_SHARE_NAME:-}"
 SMB_USER="${TORHQ_SMB_USER:-}"
 SMB_PASS="${TORHQ_SMB_PASS:-}"
 SMB_DOMAIN="${TORHQ_SMB_DOMAIN:-}"
-EXTRA_OPTS="${TORHQ_SHARE_OPTS:-}"   # appended to the mount options
-TARGET_CTID="${TORHQ_TARGET_CTID:-}" # LXC to bind the share into (optional)
-CT_PATH="${TORHQ_CT_PATH:-}"         # mountpoint inside that container
+EXTRA_OPTS="${TORHQ_SHARE_OPTS:-}"
+TARGET_CTID="${TORHQ_TARGET_CTID:-}"
+CT_PATH="${TORHQ_CT_PATH:-}"
 HOST_BASE="${TORHQ_HOST_BASE:-/mnt/torhq-shares}"
 
 [[ $EUID -eq 0 ]] || die "run as root on the Proxmox VE host."
@@ -62,7 +47,6 @@ if [[ "$INTERACTIVE" -eq 1 ]]; then
   fi
 fi
 
-# ---- validate -------------------------------------------------------------
 [[ "$TYPE" == "nfs" || "$TYPE" == "cifs" ]] || die "TORHQ_SHARE_TYPE must be 'nfs' or 'cifs'."
 [[ -n "$REMOTE" ]] || die "a remote share (TORHQ_SHARE_REMOTE) is required."
 [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "TORHQ_SHARE_NAME must be lowercase a-z0-9- (got '${NAME:-}')."
@@ -78,7 +62,6 @@ fi
 
 HOST_MP="${HOST_BASE%/}/${NAME}"
 
-# ---- dependencies ---------------------------------------------------------
 if [[ "$TYPE" == "nfs" ]] && ! command -v mount.nfs >/dev/null; then
   info "Installing nfs-common"; DEBIAN_FRONTEND=noninteractive apt-get update -qq && apt-get install -y -qq nfs-common
 fi
@@ -88,27 +71,21 @@ fi
 
 mkdir -p "$HOST_MP"
 
-# ---- build the fstab options ----------------------------------------------
 CRED_FILE=""
 if [[ "$TYPE" == "nfs" ]]; then
   OPTS="_netdev,noatime,soft,timeo=150,retrans=3"
   SRC="$REMOTE"
 else
-  # Store SMB credentials root-only, never in fstab in plaintext.
   mkdir -p /etc/torhq-shares; CRED_FILE="/etc/torhq-shares/${NAME}.cred"
   { echo "username=${SMB_USER}"; echo "password=${SMB_PASS}"; [[ -n "$SMB_DOMAIN" ]] && echo "domain=${SMB_DOMAIN}"; } > "$CRED_FILE"
   chmod 600 "$CRED_FILE"
-  # uid/gid 0 -> maps to the unprivileged container's root (host 100000). Override
-  # via TORHQ_SHARE_OPTS (e.g. uid=101000,gid=101000) to match your download user.
   OPTS="_netdev,credentials=${CRED_FILE},iocharset=utf8,vers=3.0,uid=0,gid=0,file_mode=0770,dir_mode=0770"
   SRC="$REMOTE"
 fi
 [[ -n "$EXTRA_OPTS" ]] && OPTS="${OPTS},${EXTRA_OPTS}"
 
-# ---- persist in fstab (idempotent, marked) + mount now --------------------
 MARK="# torhq-share:${NAME}"
 info "Writing /etc/fstab entry"
-# Drop any prior entry for this share (marker line + the following fstab line).
 sed -i "\#${MARK}#,+1d" /etc/fstab 2>/dev/null || true
 printf '%s\n%s %s %s %s 0 0\n' "$MARK" "$SRC" "$HOST_MP" "$TYPE" "$OPTS" >> /etc/fstab
 
@@ -120,9 +97,7 @@ if ! mount "$HOST_MP"; then
 fi
 ok "mounted: $(findmnt -n -o SOURCE,FSTYPE,SIZE,AVAIL --target "$HOST_MP" 2>/dev/null || echo "$SRC")"
 
-# ---- bind into the target container ---------------------------------------
 if [[ -n "$TARGET_CTID" ]]; then
-  # Pick the next free mpN slot in the container config.
   IDX=0; while pct config "$TARGET_CTID" | grep -q "^mp${IDX}:"; do IDX=$((IDX+1)); done
   info "Binding into container $TARGET_CTID as mp${IDX} -> ${CT_PATH}"
   pct set "$TARGET_CTID" -mp${IDX} "${HOST_MP},mp=${CT_PATH}" \

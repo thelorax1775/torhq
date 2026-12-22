@@ -1,20 +1,3 @@
-/**
- * Search — the flagship page. One release search across three sources, with
- * grabbing as the whole point: every result row ends in a "send this to X"
- * action, never a dead end.
- *
- *  - `prowlarr` aggregates every indexer you run — the source to reach for.
- *  - `site` is the configuration-driven scraper (see torrentsearch.ts), kept
- *    as a fallback for when Prowlarr itself is down or unconfigured.
- *  - `web` is a link-out widget: it returns links, and — depending on the
- *    provider — either inline snippets or Google's own embedded Programmable
- *    Search widget. Never grabbable releases: TorHQ does not pretend the open
- *    web can be sent to qBittorrent.
- *
- * The whole query state (source, term, indexer/category filters, page) lives
- * in the URL via `useSearchParams`, so a search is a link you can bookmark,
- * share, or reload without losing your place.
- */
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { GoogleSearchWidget } from "../components/GoogleSearchWidget.js";
@@ -77,7 +60,6 @@ type SearchResponse =
       provider: "link" | "widget" | "google" | "searxng";
       results: WebResult[];
       links: WebLink[];
-      /** Google engine id, sent only for the `widget` provider. */
       cx?: string;
       degraded?: string;
     };
@@ -100,8 +82,6 @@ const SOURCE_DEFS: Array<{ id: SourceId; label: string; icon: IconName }> = [
   { id: "web", label: "Web", icon: "link" },
 ];
 
-// What sending a grab to each target actually does, shown before the user
-// commits — grabbing to an *arr hands off the import; qBittorrent alone does not.
 const TARGETS: Array<{ id: GrabTarget; label: string; hint: string }> = [
   { id: "radarr", label: "Radarr", hint: "Radarr will pick this up and import it once the download finishes." },
   { id: "sonarr", label: "Sonarr", hint: "Sonarr will pick this up and import it once the download finishes." },
@@ -127,23 +107,16 @@ export function Search() {
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [term, setTerm] = useState(q);
-  // `?target=` lets another page choose where grabs go — the Catalogue sends
-  // games here with `target=games`.
   const [target, setTarget] = useState<GrabTarget>(() => {
     const t = searchParams.get("target");
     return TARGETS.some((d) => d.id === t) ? (t as GrabTarget) : "radarr";
   });
   const [rowStatus, setRowStatus] = useState<Record<string, { tone: "ok" | "err"; text: string }>>({});
   const [pendingRows, setPendingRows] = useState<Set<string>>(new Set());
-  // Identification is on by default: the *arr parsers answer most names for
-  // free, and Gemini is only reached for what they cannot read. The toggle
-  // exists for anyone who would rather it never reached a paid API at all.
   const [identify, setIdentify] = useState(true);
   const [routing, setRouting] = useState<RouteRequest | null>(null);
 
   const sourcesQ = usePolled<SourcesResponse>("/api/search/sources", 60000);
-  // Static per source for the session; only re-subscribed (not re-fetched) when
-  // switching back to Prowlarr, since the cache entry survives the unmount.
   const indexersQ = usePolled<IndexersResponse>(source === "prowlarr" ? "/api/search/indexers" : null);
 
   const resultsPath = useMemo(() => {
@@ -163,9 +136,6 @@ export function Search() {
     { invalidates: ["/api/downloads", "/api/queue"] },
   );
 
-  // Every visible release name, identified in one batched request. Only the
-  // grabbable sources: a web result is a link to a page, not a release, and
-  // asking a model to identify one would spend money on a meaningless answer.
   const visibleTitles = useMemo(() => {
     const d = resultsQ.data;
     if (!d || d.source === "web") return [];
@@ -421,7 +391,6 @@ export function Search() {
   );
 }
 
-/** Human-readable line for the per-row inline status once a grab resolves. */
 function grabSuccessText(data: GrabResponse): string {
   const dest = data.category === "torhq-manual" ? "qBittorrent"
     : data.category === "torhq-games" ? "qBittorrent (games)"
@@ -446,17 +415,10 @@ interface GrabTableProps<T> {
   pendingRows: Set<string>;
   rowStatus: Record<string, { tone: "ok" | "err"; text: string }>;
   onGrab: (key: string, body: GrabRequestBody) => void;
-  /** null when identification is switched off. */
   identities: Record<string, Identification> | null;
   onRoute: (req: RouteRequest) => void;
 }
 
-/**
- * The badge under a release name, plus the routing action. Grabbing through an
- * *arr uses the same /api/search/grab call as a plain grab, only with the
- * target set to the *arr the release was identified as -- which now imports
- * correctly, because RouteDialog guarantees the library entry first.
- */
 function identityCell(
   title: string,
   identities: Record<string, Identification> | null,
@@ -465,7 +427,7 @@ function identityCell(
 ) {
   if (!identities) return null;
   const id = identities[title];
-  if (id && id.source === "none") return null; // don't clutter rows nothing could read
+  if (id && id.source === "none") return null;
   return (
     <div className="mt-2">
       <IdentityBadge id={id} onRoute={() => id && onRoute({ id, grab: grabAs })} />
@@ -588,13 +550,6 @@ function GrabCell({ pending, status, onGrab }: {
   );
 }
 
-/**
- * The web widget is a link-out: `results` (when a provider is configured) are
- * rendered inline, but `links` — the always-present "open this on Google"
- * style shortcuts — are the fallback that keeps the widget useful with zero
- * configuration. Nothing here is grabbable; TorHQ never treats an open-web hit
- * as a release.
- */
 function WebResultsCard({ data, q, term }: { data: WebSearchResponse; q: Polled<SearchResponse>; term: string }) {
   return (
     <Card title="Web results" subtitle={PROVIDER_LABEL[data.provider]} actions={<RefreshButton q={q} />}>

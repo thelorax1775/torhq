@@ -29,7 +29,6 @@ describe("isWithinRoot", () => {
     expect(isWithinRoot("/srv/torhq", "/srv/torhq")).toBe(true);
   });
   it("rejects prefix-aliasing siblings", () => {
-    // /srv/torhq-evil must NOT be considered inside /srv/torhq
     expect(isWithinRoot("/srv/torhq-evil/x", "/srv/torhq")).toBe(false);
   });
   it("rejects a parent path", () => {
@@ -68,7 +67,7 @@ describe("symlink escape defense", () => {
   it("rejects a symlink whose target is outside approved roots", () => {
     const link = join(root, "escape-link");
     try { symlinkSync(join(outside, "secret.txt"), link); }
-    catch { return; } // symlink may be unsupported in CI; skip silently
+    catch { return; }
     expect(() => safeResolve(link, [root])).toThrow(PathValidationError);
   });
 });

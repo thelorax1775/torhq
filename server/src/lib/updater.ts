@@ -1,15 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/**
- * Self-update from the web UI.
- *
- * The service runs unprivileged and cannot rebuild or restart itself, so it only
- * drops a request file in `<data>/update/`. A root-owned systemd path unit
- * (`torhq-update.path`) notices it and runs `/usr/local/sbin/torhq-update`,
- * which does the git/npm work as the torhq user and writes progress back to
- * `status.json` and `update.log` in the same directory.
- */
 export type UpdateAction = "check" | "apply";
 export type UpdateState = "idle" | "running" | "restarting" | "done" | "failed";
 
@@ -78,7 +69,6 @@ function readPending(dir: string, now: number): UpdateView["pending"] {
   }
 }
 
-/** True while a run is in progress and has reported recently enough to be believed. */
 export function isBusy(status: UpdateStatus, now = Date.now()): boolean {
   if (status.state !== "running" && status.state !== "restarting") return false;
   return now - (status.updatedAt ?? status.startedAt ?? 0) < STALE_RUN_MS;
@@ -94,10 +84,6 @@ export function readUpdateView(dataDir: string, unitPath: string, now = Date.now
   };
 }
 
-/**
- * Queue an action for the root helper. Returns a reason string when the request
- * is refused, or null once the request file is in place.
- */
 export function requestUpdate(dataDir: string, unitPath: string, action: UpdateAction, now = Date.now()): string | null {
   const view = readUpdateView(dataDir, unitPath, now);
   if (!view.available) return "the updater is not installed on this host — run scripts/upgrade.sh once as root";

@@ -16,7 +16,6 @@ import { enqueue, Worker, getJob } from "../server/src/queue/queue.js";
 import { PathValidationError } from "../server/src/security/paths.js";
 import { execFileSync } from "node:child_process";
 
-/** node has no mkfifo; the point is a directory entry that is not a regular file. */
 function mkfifoSync(path: string): void {
   execFileSync("mkfifo", [path]);
 }
@@ -44,8 +43,6 @@ beforeAll(() => {
     destPath: libDir("libraries", "manga"), stagingPath: libDir("staging", "manga"),
     rescan: true, importMode: "move",
   });
-  // The same library wired for hardlink imports, so a torrent can keep seeding
-  // from the source after its content has been imported.
   upsertLibrary({
     key: "kavita-seeded", label: "Seeded", kind: "manga", targetService: "kavita",
     destPath: libDir("libraries", "seeded"), stagingPath: libDir("staging", "seeded"),
@@ -56,11 +53,9 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 beforeEach(() => {
-  // Clear the jobs table so each test starts clean.
   getDb().delete(jobs).run();
 });
 
-/** Create a source folder with a couple of files under downloads/. */
 function makeSource(name: string): string {
   const src = libDir("downloads", name);
   mkdirSync(src, { recursive: true });
@@ -76,7 +71,6 @@ describe("previewIntake", () => {
     expect(p.entries.map((e) => e.name).sort()).toEqual(["ch1.cbz", "ch2.cbz"]);
     expect(p.totalBytes).toBeGreaterThan(0);
     expect(p.destPath).toBe(libDir("libraries", "manga", "Preview Series"));
-    // Preview must not move anything.
     expect(existsSync(src)).toBe(true);
     expect(existsSync(p.destPath)).toBe(false);
   });
@@ -105,7 +99,6 @@ describe("previewIntake when the destination name is taken", () => {
     expect(text).toContain("already exists");
     expect(text).toContain(dest);
     expect(text).toContain("nothing will be deleted");
-    // Still only a preview.
     expect(readdirSync(src).sort()).toEqual(["ch1.cbz", "ch2.cbz"]);
     expect(readdirSync(dest)).toEqual(["other.cbz"]);
   });
@@ -131,7 +124,6 @@ describe("previewIntake when the destination name is taken", () => {
 });
 
 describe("runIntake when the destination name is taken", () => {
-  /** A library item that is NOT the download: same folder name, another file. */
   function makeOther(library: string, name: string): string {
     const dest = libDir("libraries", library, name);
     mkdirSync(dest, { recursive: true });
@@ -236,7 +228,6 @@ describe("runIntake when the destination name is taken", () => {
   });
 
   it("crash retry: same files and sizes at the destination finishes cleanly", async () => {
-    // What a crash between the atomic rename and the source cleanup leaves.
     const src = libDir("downloads", "Retry Series");
     const dest = libDir("libraries", "manga", "Retry Series");
     for (const base of [src, dest]) {
@@ -272,11 +263,8 @@ describe("runIntake state machine", () => {
     expect(res.alreadyImported).toBe(false);
     const dest = libDir("libraries", "manga", "Real Series");
     expect(res.destPath).toBe(dest);
-    // Imported content is present at the destination.
     expect(readdirSync(dest).sort()).toEqual(["ch1.cbz", "ch2.cbz"]);
-    // Source consumed.
     expect(existsSync(src)).toBe(false);
-    // Staging left clean — no hidden .intake-* remnants.
     expect(readdirSync(libDir("staging", "manga"))).toEqual([]);
   });
 
@@ -284,18 +272,14 @@ describe("runIntake state machine", () => {
     const src = makeSource("Idem Series");
     await runIntake("job-1", { libraryKey: "kavita-manga", sourcePath: src }, [root], masterKey);
 
-    // Re-create the source and run again with the same target — dest already there.
     const src2 = makeSource("Idem Series");
     const res = await runIntake("job-2", { libraryKey: "kavita-manga", sourcePath: src2 }, [root], masterKey);
     expect(res.alreadyImported).toBe(true);
-    // Destination still has exactly the original two files.
     expect(readdirSync(libDir("libraries", "manga", "Idem Series")).sort()).toEqual(["ch1.cbz", "ch2.cbz"]);
-    // The redundant source was cleaned up too.
     expect(existsSync(src2)).toBe(false);
   });
 
   it("succeeds idempotently when the source is already gone but the destination exists", async () => {
-    // Pre-place a destination directly.
     const dest = libDir("libraries", "manga", "Ghost Series");
     mkdirSync(dest, { recursive: true });
     writeFileSync(join(dest, "vol1.cbz"), "x");
@@ -317,8 +301,6 @@ describe("runIntake state machine", () => {
 });
 
 describe("hardlink import mode", () => {
-  // The point of link mode: import without copying bytes and without taking the
-  // files away from whatever is still using them — a seeding torrent, usually.
   it("imports without copying and leaves the source in place", async () => {
     const src = makeSource("Linked Series");
     const res = await runIntake("job-link", { libraryKey: "kavita-seeded", sourcePath: src }, [root], masterKey);
@@ -326,7 +308,6 @@ describe("hardlink import mode", () => {
     const dest = libDir("libraries", "seeded", "Linked Series");
     expect(res.destPath).toBe(dest);
     expect(readdirSync(dest).sort()).toEqual(["ch1.cbz", "ch2.cbz"]);
-    // The source survives, intact.
     expect(readdirSync(src).sort()).toEqual(["ch1.cbz", "ch2.cbz"]);
     expect(readdirSync(libDir("staging", "seeded"))).toEqual([]);
   });
@@ -379,8 +360,6 @@ describe("hardlink import mode", () => {
   });
 
   it("leaves no staging remnant when the link step fails", async () => {
-    // A source containing something that cannot be hardlinked: the import must
-    // fail, and it must not leave a half-built tree behind for the next attempt.
     const src = libDir("downloads", "Broken Series");
     mkdirSync(src, { recursive: true });
     writeFileSync(join(src, "ok.cbz"), "fine");
@@ -390,7 +369,7 @@ describe("hardlink import mode", () => {
       .rejects.toThrow(/not a regular file/);
     expect(readdirSync(libDir("staging", "seeded"))).toEqual([]);
     expect(existsSync(libDir("libraries", "seeded", "Broken Series"))).toBe(false);
-    expect(existsSync(src)).toBe(true); // and the source is untouched
+    expect(existsSync(src)).toBe(true);
   });
 
   it("warns about deletion only for a library that actually deletes", async () => {
@@ -423,7 +402,6 @@ describe("durable queue + worker", () => {
   it("recovers a job orphaned in 'running' by a prior crash", async () => {
     const src = makeSource("Crashed Series");
     const job = enqueue({ type: "manual_intake", payload: { libraryKey: "kavita-manga", sourcePath: src } });
-    // Simulate a crash mid-process: the job is stuck in 'running'.
     getDb().update(jobs).set({ status: "running" }).where(eq(jobs.id, job.id)).run();
 
     const worker = new Worker([root], masterKey);
@@ -437,7 +415,6 @@ describe("durable queue + worker", () => {
   });
 
   it("re-queues a failing job with backoff, then marks it dead at maxAttempts", async () => {
-    // Non-existent source and no destination → each attempt fails.
     const job = enqueue({
       type: "manual_intake",
       payload: { libraryKey: "kavita-manga", sourcePath: libDir("downloads", "does-not-exist") },
@@ -445,16 +422,15 @@ describe("durable queue + worker", () => {
     });
     const worker = new Worker([root], masterKey);
 
-    await worker.tick(); // attempt 1 → back to queued
+    await worker.tick();
     let j = getJob(job.id)!;
     expect(j.attempts).toBe(1);
     expect(j.status).toBe("queued");
     expect(j.lastError).toBeTruthy();
-    expect(j.nextRunAt).toBeGreaterThan(Date.now()); // backoff scheduled
+    expect(j.nextRunAt).toBeGreaterThan(Date.now());
 
-    // Force it due again and run the final attempt.
     getDb().update(jobs).set({ nextRunAt: Date.now() - 1 }).where(eq(jobs.id, job.id)).run();
-    await worker.tick(); // attempt 2 → dead
+    await worker.tick();
     j = getJob(job.id)!;
     expect(j.attempts).toBe(2);
     expect(j.status).toBe("dead");
@@ -475,7 +451,7 @@ describe("durable queue + worker", () => {
     });
     const worker = new Worker([root], masterKey);
 
-    await worker.tick(); // attempt 1 → back to queued
+    await worker.tick();
     let j = getJob(job.id)!;
     expect(j.attempts).toBe(1);
     expect(j.status).toBe("queued");
@@ -484,7 +460,7 @@ describe("durable queue + worker", () => {
     expect(readdirSync(src)).toEqual(["new-edition.epub"]);
 
     getDb().update(jobs).set({ nextRunAt: Date.now() - 1 }).where(eq(jobs.id, job.id)).run();
-    await worker.tick(); // attempt 2 → dead
+    await worker.tick();
     j = getJob(job.id)!;
     expect(j.attempts).toBe(2);
     expect(j.status).toBe("dead");

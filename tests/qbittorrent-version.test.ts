@@ -17,7 +17,6 @@ describe("QbittorrentAdapter.health version", () => {
   it("strips the leading v qBittorrent already reports (UI adds its own)", async () => {
     httpJson.mockResolvedValue("v5.3.0");
     const adapter = new QbittorrentAdapter({ baseUrl: "http://qb:8080", secret: "u:p" } as never);
-    // Skip the login round-trip: only the version shape is under test.
     (adapter as unknown as { authed: () => Promise<string> }).authed = async () => "v5.3.0";
     const h = await adapter.health();
     expect(h.healthy).toBe(true);

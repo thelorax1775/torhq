@@ -4,9 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 
-// Every upstream (TMDB, RAWG, Radarr, Prowlarr) is driven from the test through
-// the adapters' shared HTTP client, so the exact requests TorHQ sends can be
-// asserted and nothing touches the network.
 const { httpJson } = vi.hoisted(() => ({ httpJson: vi.fn() }));
 vi.mock("../server/src/adapters/http.js", () => ({
   httpJson,
@@ -65,7 +62,6 @@ describe("TMDB adapter", () => {
   });
 
   it("treats a zero vote average as unrated", () => {
-    // TMDB reports 0 for a title nobody has voted on yet: that is "no rating", not "terrible".
     expect(normalizeTmdb({ ...MOVIE_ROW, vote_average: 0 }, "movie", names)!.rating).toBeUndefined();
     expect(normalizeTmdb({ ...TV_ROW, vote_average: 0 }, "tv", names)!.rating).toBeUndefined();
     expect(normalizeTmdb(MOVIE_ROW, "movie", names)!.rating).toBe(8.2);
@@ -97,7 +93,6 @@ describe("TMDB adapter", () => {
 
     const trending = await t.browse("movie", { list: "trending" });
     expect(httpJson.mock.calls.some((c) => c[1] === "3/trending/movie/week")).toBe(true);
-    // TMDB claims more pages than it will ever serve.
     expect(trending.totalPages).toBe(500);
 
     httpJson.mockClear();

@@ -14,12 +14,6 @@ const masterKey = deriveKey("health-shape-test-key");
 let dir: string;
 let slskd: Server;
 
-/**
- * slskd 0.25 reports its version as an object. The dashboard renders
- * `health.version` straight into JSX, so an object there throws "Objects are
- * not valid as a React child" and — with no error boundary at the time — blanked
- * the entire app. The API must never hand the browser that shape.
- */
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "torhq-health-"));
   initDb(dir);
@@ -54,7 +48,6 @@ describe("health results the browser has to render", () => {
     const health = await checkAllHealth(["slskd", "radarr", "qbittorrent"], masterKey);
     for (const [kind, h] of Object.entries(health)) {
       expect(["string", "undefined"], kind).toContain(typeof h.version);
-      // Anything React cannot render as a child is the bug this guards.
       expect(typeof h.version === "object", kind).toBe(false);
     }
   });

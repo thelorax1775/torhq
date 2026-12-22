@@ -32,8 +32,6 @@ afterAll(async () => {
 
 describe("rate limiting", () => {
   it("does not throttle the SPA session probe at the credential budget", async () => {
-    // The SPA calls /api/auth/me on every page load. Reloading a dozen times
-    // must not start returning 429.
     for (let i = 0; i < 30; i++) {
       const r = await app.inject({ method: "GET", url: "/api/auth/me" });
       expect(r.statusCode, `probe #${i + 1} was throttled`).toBe(200);
@@ -44,14 +42,13 @@ describe("rate limiting", () => {
     for (let i = 0; i < 30; i++) {
       await app.inject({ method: "GET", url: "/api/auth/me" });
     }
-    // A real login attempt must still be served, not rejected with 429.
     const r = await app.inject({
       method: "POST",
       url: "/api/auth/login",
       payload: { username: "nobody", password: "wrong-password" },
     });
     expect(r.statusCode).not.toBe(429);
-    expect(r.statusCode).toBe(401); // reached the handler: bad creds, not throttled
+    expect(r.statusCode).toBe(401);
   });
 
   it("still throttles repeated credential guessing", async () => {
@@ -64,6 +61,6 @@ describe("rate limiting", () => {
       });
       codes.push(r.statusCode);
     }
-    expect(codes).toContain(429); // brute-force protection is still in force
+    expect(codes).toContain(429);
   });
 });

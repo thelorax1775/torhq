@@ -1,11 +1,6 @@
 import type { ProwlarrRelease } from "../adapters/prowlarr.js";
 import { titleMatches } from "./books.js";
 
-/**
- * Game release ranking. Pure, no I/O. Prowlarr's newznab categories: 4000 PC,
- * 4050 PC/Games. Games have no *arr and no library: a finished download simply
- * stays in qBittorrent's `torhq-games` category.
- */
 export const GAME_CATEGORIES = [4000, 4050] as const;
 export const GAMES_QB_CATEGORY = "torhq-games";
 
@@ -18,7 +13,6 @@ export interface RankedGameRelease {
   alive: boolean;
 }
 
-/** Matches the title, then seeded, then most seeders. Usenet is dropped: games go to qBittorrent. */
 export function rankGameReleases(releases: ProwlarrRelease[], want: { title: string }): RankedGameRelease[] {
   return releases
     .filter((r) => r.protocol === "torrent")
@@ -43,7 +37,6 @@ export function bestGameRelease(ranked: RankedGameRelease[]): RankedGameRelease 
   return top && top.matches && top.alive ? top : null;
 }
 
-/** The Prowlarr query for a game: the title with punctuation indexers choke on removed. */
 export function gameQuery(title: string): string {
   return title.replace(/[:\u2019'"!?\u2122\u00ae\u00a9]/g, "").replace(/\s+/g, " ").trim();
 }

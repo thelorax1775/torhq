@@ -5,7 +5,6 @@ import {
   parseSearchResults, parseSize, solverEndpoint, TorrentSearchAdapter, DEFAULT_PROFILE,
 } from "../server/src/adapters/torrentsearch.js";
 
-// A trimmed-down but structurally faithful KickassTorrents-style results page.
 const KAT_HTML = `
 <table class="data">
   <tr class="firstr"><th>name</th><th>size</th><th>seeders</th><th>leechers</th></tr>
@@ -54,14 +53,14 @@ describe("parseSearchResults (KAT-style default profile)", () => {
     const first = rows[0]!;
     expect(first.title).toBe("Blade Runner 2049 2160p");
     expect(first.magnet).toMatch(/^magnet:\?xt=urn:btih:0123456789abcdef/);
-    expect(first.seeders).toBe(1234); // comma stripped
+    expect(first.seeders).toBe(1234);
     expect(first.leechers).toBe(56);
     expect(first.sizeBytes).toBe(Math.round(7.3 * 1024 ** 3));
   });
 
   it("resolves same-origin detail links and drops cross-origin ones (SSRF guard)", () => {
     expect(rows[0]!.detailUrl).toBe("https://kat.example/blade-runner-2049-2160p-t123.html");
-    expect(rows[1]!.detailUrl).toBeNull(); // href pointed at evil.example
+    expect(rows[1]!.detailUrl).toBeNull();
   });
 
   it("keeps rows without a magnet as magnet:'' so the caller can resolve from detail pages", () => {
@@ -80,7 +79,7 @@ describe("parseSize", () => {
     expect(parseSize("700 MB")).toBe(700 * 1024 ** 2);
     expect(parseSize("1.7 GB")).toBe(Math.round(1.7 * 1024 ** 3));
     expect(parseSize("1 TB")).toBe(1024 ** 4);
-    expect(parseSize("1,024 KiB")).toBe(1024 * 1024); // commas + binary spelling
+    expect(parseSize("1,024 KiB")).toBe(1024 * 1024);
   });
   it("reads decimal commas and thousands separators correctly", () => {
     expect(parseSize("1,5 GB")).toBe(Math.round(1.5 * 1024 ** 3));
@@ -95,8 +94,6 @@ describe("parseSize", () => {
 });
 
 describe("solverEndpoint", () => {
-  // The solver URL is typed by hand into a config field, so both forms turn up.
-  // Joining them wrongly POSTs to the wrong path and reads as "solver broken".
   it("appends /v1 whether or not the base URL ends in a slash", () => {
     expect(solverEndpoint("http://192.168.10.144:8191")).toBe("http://192.168.10.144:8191/v1");
     expect(solverEndpoint("http://192.168.10.144:8191/")).toBe("http://192.168.10.144:8191/v1");
@@ -108,11 +105,6 @@ describe("solverEndpoint", () => {
 });
 
 describe("health is cheap when a solver is configured", () => {
-  // Regression, and an expensive one: health() used to fetch the mirror, which
-  // with a solver means launching a browser for 15-45s. The sources page polls
-  // it every 60s, so an open tab started a browser a minute until the solver's
-  // host fell over. It must talk to the solver, never through it.
-  /** A stand-in solver that records what was asked of it. */
   async function fakeSolver(handler: (path: string, body: string) => { status: number; body: string }) {
     const seen: Array<{ path: string; body: string }> = [];
     const server = createServer((req, res) => {
@@ -143,13 +135,10 @@ describe("health is cheap when a solver is configured", () => {
 
     expect(h.healthy).toBe(true);
     expect(solver.seen).toHaveLength(1);
-    // The mirror, and any instruction to fetch it, must appear nowhere.
     expect(JSON.stringify(solver.seen)).not.toContain("example.invalid");
     expect(JSON.stringify(solver.seen)).not.toContain("request.get");
   });
 
-  // Byparr redirects / to its docs and returns 500 for sessions.list; neither
-  // means it is down. Only a connection that fails does.
   it.each([200, 301, 404, 500])("treats HTTP %i from the solver as alive", async (status) => {
     const solver = await fakeSolver(() => ({ status, body: "{}" }));
     const h = await adapterFor(solver.port).health();
@@ -161,7 +150,6 @@ describe("health is cheap when a solver is configured", () => {
     const adapter = new TorrentSearchAdapter({
       baseUrl: "https://example.invalid",
       secret: "",
-      // Port 1 is reserved and refuses instantly, so this stays fast.
       extra: { flaresolverrUrl: "http://127.0.0.1:1" },
     });
     const h = await adapter.health();

@@ -70,7 +70,6 @@ describe("POST /api/acquire/auto-search", () => {
     const post = httpJson.mock.calls.find((c) => c[2]?.method === "POST")!;
     expect(String(post[1])).toMatch(/\/command$/);
     expect(post[2].body).toEqual({ name, ...extra });
-    // Nothing touches releases or grabs: the *arr does that itself.
     expect(httpJson.mock.calls.some((c) => /release/.test(String(c[1])))).toBe(false);
   });
 

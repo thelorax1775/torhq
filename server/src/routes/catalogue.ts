@@ -9,24 +9,6 @@ import {
 } from "../adapters/catalogue.js";
 import type { AppContext } from "../lib/context.js";
 
-/**
- * Catalogue — browse what exists, rather than search for what you already know.
- *
- * Film and TV come from TMDB, games from RAWG. This route family only *reads*:
- * it lists, filters and describes titles, and marks the ones Radarr or Sonarr
- * already hold. Getting something is the job of the existing flows, which the
- * page links into:
- *
- *   movie / tv -> Get (admin) or Requests (member): the *arr adds it, grabs it,
- *                 imports it, files it. Exactly as if it had been typed in.
- *   game       -> Raw search over Prowlarr's game categories, grabbed into
- *                 qBittorrent under `torhq-games`. No *arr exists for games, so
- *                 nothing imports them: that boundary is stated, not hidden.
- *
- * Browsing is open to members as well as the admin. It reveals nothing a member
- * cannot already see through Requests, and it is how a friend finds something
- * to ask for.
- */
 
 const KINDS = ["movie", "tv", "game"] as const;
 const ALL_LISTS = [...new Set(Object.values(CATALOGUE_LISTS).flat())] as [CatalogueList, ...CatalogueList[]];
@@ -35,7 +17,6 @@ const BrowseQuery = z.object({
   kind: z.enum(KINDS),
   list: z.enum(ALL_LISTS).optional(),
   q: z.string().trim().min(1).max(256).optional(),
-  // A TMDB genre id or a RAWG slug. Either way a short token, nothing more.
   genre: z.string().max(64).regex(/^[a-z0-9-]+$/i).optional(),
   platform: z.coerce.number().int().positive().optional(),
   page: z.coerce.number().int().min(1).max(500).optional(),
@@ -51,18 +32,11 @@ const BrowseQuery = z.object({
 const KindQuery = z.object({ kind: z.enum(KINDS) });
 const DetailQuery = z.object({ kind: z.enum(KINDS), id: z.string().regex(/^\d{1,12}$/, "expected a numeric id") });
 
-/** Which *arr owns a kind, for the "in library" badge. Games have none. */
 const OWNER = { movie: "radarr", tv: "sonarr" } as const;
 
-/**
- * Library contents change rarely and are expensive to fetch whole, while a
- * browse fires one request per page turn. A short cache keeps paging snappy
- * without a just-added title staying unbadged for long.
- */
 const LIBRARY_TTL_MS = 60_000;
 const libraryCache = new Map<string, { at: number; ids: Set<number> }>();
 
-/** Test hook: forget cached library contents. */
 export function resetLibraryCache(): void {
   libraryCache.clear();
 }
@@ -73,7 +47,6 @@ export function catalogueRoutes(app: FastifyInstance, ctx: AppContext): void {
   const tmdb = () => getAdapter("tmdb", ctx.masterKey) as TmdbAdapter | null;
   const rawg = () => getAdapter("rawg", ctx.masterKey) as RawgAdapter | null;
 
-  /** Where each kind comes from, or why it can't be browsed yet. */
   function sourceFor(kind: CatalogueKind) {
     if (kind === "game") {
       return rawg()
@@ -85,11 +58,6 @@ export function catalogueRoutes(app: FastifyInstance, ctx: AppContext): void {
       : { available: false, source: "TMDB", detail: "Add a TMDB API key under Services to browse movies and TV." };
   }
 
-  /**
-   * TMDB ids the owning *arr already holds, or null when that can't be told —
-   * not configured, or down. Null leaves items unbadged rather than claiming
-   * they are missing.
-   */
   async function libraryIds(kind: CatalogueKind): Promise<Set<number> | null> {
     if (kind === "game") return null;
     const service = OWNER[kind];
@@ -132,11 +100,6 @@ export function catalogueRoutes(app: FastifyInstance, ctx: AppContext): void {
     }
   });
 
-  /**
-   * One page of a list, or of a search when `q` is given. A search ignores the
-   * list and genre (neither source can combine them), but a game search keeps
-   * its platform filter, which RAWG does honour.
-   */
   app.get("/api/catalogue/browse", read, async (req, reply) => {
     const query = BrowseQuery.parse(req.query);
     const { kind } = query;
@@ -169,7 +132,6 @@ export function catalogueRoutes(app: FastifyInstance, ctx: AppContext): void {
     }
   });
 
-  /** Everything the detail panel shows, including a show's TVDB selection id. */
   app.get("/api/catalogue/details", read, async (req, reply) => {
     const { kind, id } = DetailQuery.parse(req.query);
     if (kind === "game") {

@@ -4,9 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 
-// Activity's Requests tab: member book/audiobook requests wait for the admin,
-// who approves (TorHQ grabs the best-ranked release) or declines. Prowlarr and
-// qBittorrent are mocked behind the adapter registry.
 const { getAdapter } = vi.hoisted(() => ({ getAdapter: vi.fn() }));
 vi.mock("../server/src/adapters/registry.js", () => ({
   getAdapter,
@@ -97,12 +94,11 @@ describe("pending member requests", () => {
     const id = await memberRequest();
     const r = await post(`/api/requests/pending/${id}/approve`, adminCookie, adminCsrf);
     expect(r.statusCode).toBe(200);
-    expect(r.json().release).toBe("Dune Frank Herbert epub"); // epub outranks a better-seeded pdf
+    expect(r.json().release).toBe("Dune Frank Herbert epub");
     expect(added).toEqual([{ url: MAGNET("b"), category: "torhq-books", tags: [tagFor(id)] }]);
     expect(getWanted(id)!.status).toBe("grabbed");
     const list = await app.inject({ method: "GET", url: "/api/requests/pending", headers: h(adminCookie) });
     expect(list.json().items).toEqual([]);
-    // A second approve is refused rather than grabbing twice.
     expect((await post(`/api/requests/pending/${id}/approve`, adminCookie, adminCsrf)).statusCode).toBe(409);
     expect(added).toHaveLength(1);
   });
@@ -136,7 +132,6 @@ describe("pending member requests", () => {
     }
     expect(getWanted(id)!.status).toBe("requested");
     expect(added).toEqual([]);
-    // And not without a session at all.
     expect((await app.inject({ method: "POST", url: `/api/requests/pending/${id}/approve` })).statusCode).toBe(401);
   });
 

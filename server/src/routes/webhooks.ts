@@ -6,16 +6,10 @@ import { logActivity } from "../lib/activity.js";
 import { getLibrary } from "../config/store.js";
 import type { AppContext } from "../lib/context.js";
 
-/**
- * slskd completed-download webhook. Authenticated by a shared token compared in
- * constant time (configured as service `slskd` extra.webhookToken). On a
- * completed download it enqueues a manual-intake job into the music library.
- */
 const SlskdComplete = z.object({
   localPath: z.string().min(1),
   username: z.string().optional(),
   filename: z.string().optional(),
-  // library to route into; defaults to the first navidrome-music library.
   libraryKey: z.string().optional(),
 });
 

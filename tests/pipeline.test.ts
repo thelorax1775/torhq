@@ -11,7 +11,6 @@ function qbClient(fields: Record<string, unknown>, over: Partial<ArrDownloadClie
   return { id: 1, name: "qBittorrent", implementation: "QBittorrent", enable: true, fields, ...over };
 }
 
-/** A stack where every check passes, so a test only has to state its one defect. */
 function healthy(service: ArrFlavor = "radarr", over: Partial<ArrSnapshot> = {}): ArrSnapshot {
   const categoryField = { radarr: "movieCategory", sonarr: "tvCategory", lidarr: "musicCategory" }[service];
   return {
@@ -64,8 +63,6 @@ describe("a fully wired stack", () => {
 });
 
 describe("download-client category", () => {
-  // Regression: reading only `fields.category` reported a correctly-configured
-  // stack as broken, because each *arr names the field after its media type.
   it.each([
     ["radarr", "movieCategory"],
     ["sonarr", "tvCategory"],
@@ -101,8 +98,6 @@ describe("download-client category", () => {
 });
 
 describe("save-path visibility", () => {
-  // The failure that produces no error anywhere: settings agree, the directory
-  // simply is not mounted in the *arr's container.
   it("fails, loudly, when the download directory is not mounted at all", () => {
     const arr = healthy("radarr", {
       visiblePaths: [
@@ -117,8 +112,6 @@ describe("save-path visibility", () => {
     expect(check.fix).toContain("pct set");
   });
 
-  // Regression: a category's save path only exists once a torrent lands in it,
-  // so a freshly-created category looked exactly like an unmounted volume.
   it("passes when a category directory does not exist yet but its parent is visible", () => {
     const arr = healthy("radarr", {
       visiblePaths: [
@@ -139,7 +132,6 @@ describe("save-path visibility", () => {
         { path: "/mnt/torrents2", visible: false, parentVisible: false },
       ],
     });
-    // Radarr's category lives on a second, unmounted volume; the default path is fine.
     const qb: QbSnapshot = {
       ...QB, categories: { ...QB.categories, radarr: { name: "radarr", savePath: "/mnt/torrents2" } },
     };
@@ -152,7 +144,7 @@ describe("save-path visibility", () => {
   it("reports unknown rather than broken when the browse call failed", () => {
     const check = find(run(healthy("radarr", { visiblePaths: undefined })), "radarr-sees-save-path");
     expect(check.ok).toBe(false);
-    expect(check.severity).toBe("warn"); // not an error: we did not learn anything
+    expect(check.severity).toBe("warn");
   });
 
   it("does not claim a problem when qBittorrent has no known save path", () => {
@@ -260,12 +252,11 @@ describe("degraded services", () => {
     const checks = run({ service: "lidarr", configured: false });
     const check = find(checks, "lidarr-configured");
     expect(check.ok).toBe(false);
-    expect(check.severity).toBe("info"); // a homelab without music has no Lidarr
+    expect(check.severity).toBe("info");
   });
 
   it("reports an unreachable *arr once, not as six separate failures", () => {
     const checks = run({ service: "radarr", configured: true, error: "connect ECONNREFUSED" });
-    // qb-reachable plus exactly one radarr check.
     expect(checks.filter((c) => c.id.startsWith("radarr-"))).toHaveLength(1);
     expect(find(checks, "radarr-reachable").detail).toContain("ECONNREFUSED");
   });

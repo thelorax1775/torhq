@@ -11,7 +11,6 @@ const { enqueue } = await import("../server/src/queue/queue.js");
 const { eq } = await import("drizzle-orm");
 const W = await import("../server/src/lib/wanted.js");
 
-// Temp data dir + temp library dirs only; qBittorrent is a stub.
 let root: string;
 const torrent = (over: Record<string, unknown> = {}) => ({
   hash: "h1", name: "Dune", progress: 1, state: "uploading", tags: "", savePath: "", contentPath: "", addedOn: 1, ...over,
@@ -225,7 +224,7 @@ describe("approveWanted", () => {
     const { jobId } = await W.approveWanted(a.id, [root], "admin");
     expect(W.getWanted(a.id)).toMatchObject({ status: "importing", jobId, error: null });
     await expect(W.approveWanted(a.id, [root], "admin")).rejects.toMatchObject({ statusCode: 409 });
-    expect(existsSync(file)).toBe(true); // approval queues; it does not move anything itself
+    expect(existsSync(file)).toBe(true);
   });
 
   it("422s and falls back to grabbed when the source vanished after the preview", async () => {

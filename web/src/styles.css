@@ -1,20 +1,7 @@
-/* =============================================================================
-   TorHQ design system
-   One stylesheet, no framework. Everything below is built from the tokens in
-   §1 — pages never invent a colour, radius, or spacing value.
 
-     §1 Tokens        §2 Reset/base      §3 App shell
-     §4 Components    §5 Utilities       §6 Responsive
-   ============================================================================= */
-
-/* --------------------------------------------------------------------------
-   §1 Tokens — dark-first. Light theme overrides the same names in §1.2 so
-   every component below is theme-agnostic.
-   -------------------------------------------------------------------------- */
 :root {
   color-scheme: dark;
 
-  /* surfaces */
   --bg: #0a0d14;
   --bg-sunken: #06080e;
   --surface: #111722;
@@ -23,12 +10,10 @@
   --border: #222c3e;
   --border-strong: #33415c;
 
-  /* text */
   --text: #e7edf6;
   --text-muted: #93a1b8;
   --text-dim: #6a7789;
 
-  /* brand + status */
   --accent: #4d9fff;
   --accent-strong: #2b8bff;
   --accent-fg: #04101f;
@@ -42,7 +27,6 @@
   --info: #8b93ff;
   --info-soft: rgba(139, 147, 255, 0.15);
 
-  /* spacing scale */
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -52,13 +36,11 @@
   --s7: 32px;
   --s8: 44px;
 
-  /* radii */
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
   --r-pill: 999px;
 
-  /* type scale */
   --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --fs-xs: 11px;
@@ -68,21 +50,15 @@
   --fs-xl: 20px;
   --fs-2xl: 26px;
 
-  /* elevation */
   --e1: 0 1px 2px rgba(0, 0, 0, 0.35);
   --e2: 0 6px 20px -6px rgba(0, 0, 0, 0.55);
   --e3: 0 24px 60px -12px rgba(0, 0, 0, 0.7);
 
-  /* layout metrics */
   --nav-w: 232px;
   --header-h: 56px;
   --content-max: 1440px;
 }
 
-/* §1.2 Light theme.
-   Stamped as `data-theme="light"` on <html> by applyPrefs() at boot, which
-   resolves the "system" preference against the OS and keeps tracking it. One
-   palette definition, so light and dark can never drift apart. */
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f5f7fb;
@@ -112,9 +88,6 @@
   --e3: 0 24px 50px -14px rgba(20, 30, 50, 0.28);
 }
 
-/* --------------------------------------------------------------------------
-   §2 Reset + base
-   -------------------------------------------------------------------------- */
 *,
 *::before,
 *::after { box-sizing: border-box; }
@@ -173,9 +146,6 @@ pre {
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
 
-/* --------------------------------------------------------------------------
-   §3 App shell — sidebar + header + scrolling content
-   -------------------------------------------------------------------------- */
 .shell {
   display: grid;
   grid-template-columns: var(--nav-w) minmax(0, 1fr);
@@ -254,7 +224,6 @@ pre {
   font-variant-numeric: tabular-nums;
   color: var(--text-dim);
 }
-/* Something is waiting for the admin: a filled pill, not just a number. */
 .nav-link .count-attn, .tab-link .count-attn {
   min-width: 18px;
   padding: 0 6px;
@@ -311,11 +280,7 @@ pre {
 .scrim { display: none; }
 .tabbar { display: none; }
 
-/* --------------------------------------------------------------------------
-   §4 Components
-   -------------------------------------------------------------------------- */
 
-/* 4.1 Page header ---------------------------------------------------------- */
 .page-head {
   display: flex;
   align-items: flex-start;
@@ -327,7 +292,6 @@ pre {
 .page-head .sub { color: var(--text-muted); font-size: var(--fs-sm); margin-top: 2px; max-width: 76ch; }
 .page-head .actions { margin-left: auto; display: flex; gap: var(--s2); flex-wrap: wrap; }
 
-/* 4.2 Card ----------------------------------------------------------------- */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -357,7 +321,6 @@ pre {
   color: var(--text-muted);
 }
 
-/* 4.3 Buttons -------------------------------------------------------------- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -397,7 +360,6 @@ pre {
 
 .btn-group { display: inline-flex; gap: var(--s2); flex-wrap: wrap; }
 
-/* spinner used by pending buttons + inline loading */
 .spinner {
   width: 13px;
   height: 13px;
@@ -411,7 +373,6 @@ pre {
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
 
-/* 4.4 Badges / pills / dots ------------------------------------------------ */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -438,7 +399,6 @@ pre {
 .dot-err { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
 .dot-info { background: var(--info); box-shadow: 0 0 0 3px var(--info-soft); }
 
-/* 4.5 Tables --------------------------------------------------------------- */
 .table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -477,7 +437,6 @@ pre {
 .table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .table .shrink { width: 1%; white-space: nowrap; }
 
-/* 4.6 Definition rows (key/value lists) ------------------------------------ */
 .list { display: flex; flex-direction: column; }
 .list-row {
   display: flex;
@@ -494,7 +453,6 @@ pre {
 }
 .list-row .grow { flex: 1; min-width: 0; }
 
-/* 4.7 Forms ---------------------------------------------------------------- */
 .field { display: block; margin-bottom: var(--s4); min-width: 0; }
 .field > .label {
   display: block;
@@ -562,7 +520,6 @@ pre {
 }
 .toolbar:last-child { border-bottom: none; }
 
-/* 4.8 Tabs ----------------------------------------------------------------- */
 .tabs {
   display: flex;
   gap: var(--s1);
@@ -590,7 +547,6 @@ pre {
 .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
 .tab:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* chip toggles (indexer/category filters) */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -607,7 +563,6 @@ pre {
 .chip:hover { color: var(--text); }
 .chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
 
-/* 4.9 Progress + meters ---------------------------------------------------- */
 .progress {
   position: relative;
   height: 6px;
@@ -628,7 +583,6 @@ pre {
 .progress.err > i { background: var(--err); }
 .progress-label { display: flex; align-items: center; gap: var(--s2); font-variant-numeric: tabular-nums; }
 
-/* 4.10 Stats --------------------------------------------------------------- */
 .stat-grid {
   display: grid;
   gap: var(--s3);
@@ -645,7 +599,6 @@ pre {
 .stat .v { font-size: var(--fs-xl); font-weight: 650; margin-top: 3px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .stat .m { font-size: var(--fs-sm); color: var(--text-muted); }
 
-/* 4.11 Empty / error / skeleton -------------------------------------------- */
 .empty {
   display: flex;
   flex-direction: column;
@@ -705,7 +658,6 @@ pre {
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 .skeleton-stack { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); }
 
-/* 4.12 Modal --------------------------------------------------------------- */
 .scrim-modal {
   position: fixed;
   inset: 0;
@@ -746,7 +698,6 @@ pre {
   flex-wrap: wrap;
 }
 
-/* 4.13 Auth screen --------------------------------------------------------- */
 .auth-screen {
   min-height: 100vh;
   display: grid;
@@ -759,7 +710,6 @@ pre {
 .auth-card { width: min(380px, 100%); }
 .auth-card .card-body { padding: var(--s6); }
 
-/* 4.14 Catalogue ------------------------------------------------------------ */
 .catalogue-grid {
   display: grid;
   gap: var(--s4);
@@ -793,7 +743,6 @@ pre {
 }
 .wide .cat-art { aspect-ratio: 3 / 2; }
 .cat-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* Over artwork a soft badge is unreadable, so it gets the same solid pill as the rating. */
 .cat-art .badge {
   position: absolute;
   top: var(--s2);
@@ -828,9 +777,6 @@ pre {
 .modal.modal-wide { width: min(720px, 100%); }
 .pager { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s3) var(--s4) var(--s4); }
 
-/* --------------------------------------------------------------------------
-   §5 Utilities
-   -------------------------------------------------------------------------- */
 .stack { display: flex; flex-direction: column; gap: var(--s4); }
 .stack-sm { display: flex; flex-direction: column; gap: var(--s2); }
 .row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
@@ -856,8 +802,6 @@ pre {
 .mt-2 { margin-top: var(--s2); }
 .mt-3 { margin-top: var(--s3); }
 .mt-4 { margin-top: var(--s4); }
-/* A button that reads as a link: used for inline actions inside a table cell,
-   where a real button would dominate the row it sits under. */
 .linklike {
   background: none;
   border: none;
@@ -871,10 +815,6 @@ pre {
 .linklike:hover { color: var(--text); }
 .linklike:disabled { color: var(--text-dim); cursor: default; text-decoration: none; }
 
-/* The identification line under a release name. It must WRAP inside the title
-   cell rather than run past it: the release name, the matched title and the
-   action together are routinely wider than the column, and clipping them hides
-   the year -- the one field that distinguishes two films with the same name. */
 .identity-row {
   display: flex;
   align-items: center;
@@ -892,9 +832,6 @@ pre {
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-/* --------------------------------------------------------------------------
-   §6 Responsive — sidebar becomes an off-canvas drawer
-   -------------------------------------------------------------------------- */
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
@@ -930,13 +867,6 @@ pre {
   .modal-foot .btn { flex: 1; }
 }
 
-/* 4.14 Google Programmable Search host ------------------------------------- */
-/* Google styles its own widget and ships only a light theme, so the host keeps
-   a light surface unconditionally. Half-applying the app's dark palette to
-   markup we do not control produces black-on-black results, which is worse than
-   an obviously foreign panel. The widget's own layout is left alone; only the
-   container is constrained, and wide result tables scroll rather than pushing
-   the page sideways. */
 .gcse-host {
   background: #fff;
   color: #202124;
@@ -947,7 +877,6 @@ pre {
 }
 .gcse-host a { color: #1a0dab; }
 
-/* 4.15 Search hub (home) --------------------------------------------------- */
 .hero-search { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s5); }
 .searchbar-lg .input { font-size: var(--fs-xl); padding: 14px 16px 14px 46px; border-radius: var(--r-lg); }
 .searchbar-lg svg { left: 16px; }
@@ -1001,7 +930,6 @@ pre {
   .modal.sheet .modal-foot { flex-direction: column-reverse; }
 }
 
-/* 4.16 Activity ------------------------------------------------------------ */
 .activity-list { list-style: none; margin: var(--s4) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
 .activity-row {
   display: flex; gap: var(--s4); padding: var(--s4); min-width: 0;
@@ -1043,7 +971,6 @@ pre {
   .step { overflow: visible; }
 }
 
-/* 4.17 Phone: bottom tab bar and touch targets ------------------------------ */
 @media (max-width: 620px) {
   .nav-toggle { display: none; }
   .tabbar {
@@ -1062,7 +989,6 @@ pre {
   .toast { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .sidebar { z-index: 45; }
   .scrim { z-index: 44; }
-  /* At least 44px to tap */
   .btn, .chip, .tab, .nav-link, .input, .select, .tab-link { min-height: 44px; }
   .btn-icon { min-width: 44px; }
   .nav-link { padding-block: 10px; }
@@ -1073,10 +999,8 @@ pre {
   .tabs { overflow-x: auto; }
 }
 
-/* Activity: the row a Transfers link pointed at. */
 .activity-row.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 
-/* Under the hub results: the way to raw indexer search, with when to use it. */
 .raw-search-hint { margin-top: var(--s5); padding-top: var(--s3); border-top: 1px solid var(--border); }
 
 .release-list .list-row { align-items: flex-start; }

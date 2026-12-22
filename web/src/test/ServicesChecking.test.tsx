@@ -16,14 +16,12 @@ describe("Services while the health call is still running", () => {
   it("says Checking for configured services instead of Unknown / not set up", async () => {
     mockApi({
       "/api/services": { services: [svc("radarr"), svc("sonarr")], kinds: ["radarr", "sonarr", "lidarr"] },
-      // Never answers: the health call is slow.
       "/api/status/health": () => new Promise((r) => setTimeout(() => r({ health: {}, services: [] }), 200)),
     });
     render(<MemoryRouter><Services /></MemoryRouter>);
     expect(await screen.findByText("2 checking…")).toBeInTheDocument();
     expect(screen.getAllByText("Checking…").length).toBe(2);
     expect(screen.getByText("1 not set up")).toBeInTheDocument();
-    // Only the unconfigured lidarr row may still read Unknown.
     expect(screen.getAllByText("Unknown").length).toBe(1);
   });
 });

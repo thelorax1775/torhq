@@ -1,13 +1,8 @@
 import { httpJson } from "./http.js";
 
-/**
- * Open Library — metadata for books and audiobooks (no key, public API).
- * It only describes titles; nothing here downloads or files anything.
- */
 export const OPENLIBRARY_BASE = "https://openlibrary.org";
 
 export interface OpenLibraryWork {
-  /** The work id, e.g. `OL45804W`. */
   id: string;
   title: string;
   year?: number;

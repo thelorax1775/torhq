@@ -2,18 +2,9 @@ import type { ArrFlavor, ArrLibraryEntry, ArrQueueItem } from "../adapters/arr.j
 import type { QbTorrent } from "../adapters/qbittorrent.js";
 import { STUCK_IMPORT_MS, needsManualImport, type PipelineCheck } from "./pipeline.js";
 
-/**
- * The Activity view's model: every item a person asked for (or the stack is
- * working on), followed through requested -> searching -> downloading ->
- * importing -> available. Pure functions over snapshots the route fetches, so the
- * merge, the stage mapping and the stall wording are all testable with mocked
- * adapters. Read-only by construction: it explains a stall and names the fix, it
- * never applies one.
- */
 export const STAGES = ["requested", "searching", "downloading", "importing", "available"] as const;
 export type FeedStage = (typeof STAGES)[number];
 export type FeedKind = "movie" | "tv" | "music" | "book" | "comic" | "audiobook" | "game" | "other";
-/** active = moving; stalled = needs a human or more time; done = available. */
 export type FeedStatus = "active" | "stalled" | "done";
 
 export interface FeedItem {
@@ -24,27 +15,21 @@ export interface FeedItem {
   artwork: string | null;
   stage: FeedStage;
   status: FeedStatus;
-  /** 0-100, whole number. */
   progress: number;
   etaSeconds: number | null;
-  /** Epoch ms the item entered the pipeline; the list is sorted newest first on this. */
   startedAt: number;
-  /** Username of whoever requested it; null when unknown, and always null for other people's items seen by a member. */
   requestedBy: string | null;
   source: "arr" | "torrent" | "slskd" | "job";
   stall?: { reason: string; fix: string; detail?: string };
-  /** Admin only: the page holding the underlying detail. */
   href?: string;
 }
 
 export interface FeedRequest {
   service: ArrFlavor;
-  /** The *arr's library id for the requested title. */
   id: number;
   title: string;
   by: string | null;
   at: number;
-  /** An automatic search has been started (or the add itself searched). */
   searched: boolean;
 }
 
@@ -57,7 +42,6 @@ export interface FeedJob {
   createdAt: number;
 }
 
-/** A book or audiobook request (a `wanted_items` row), as the feed needs it. */
 export interface FeedWanted {
   id: string;
   kind: string;
@@ -75,16 +59,12 @@ export interface FeedInput {
   now: number;
   requests: FeedRequest[];
   queue: ArrQueueItem[];
-  /** Keyed `service:id`. Absent = the *arr could not be asked. */
   library: Map<string, ArrLibraryEntry>;
   torrents: QbTorrent[];
   slskd: Array<{ username: string; files: Array<{ filename: string; state: string; percentComplete: number }> }>;
   jobs: FeedJob[];
-  /** Book and audiobook requests; declined ones are not shown. */
   wanted: FeedWanted[];
-  /** Intake library key -> its kind (books, manga, comics, music). */
   libraryKinds: Map<string, string>;
-  /** Pipeline health; only used to give an admin the real cause of a stall. */
   checks: PipelineCheck[];
 }
 
@@ -94,13 +74,9 @@ const KIND_OF: Record<ArrFlavor, FeedKind> = { radarr: "movie", sonarr: "tv", li
 const NAME: Record<ArrFlavor, string> = { radarr: "Radarr", sonarr: "Sonarr", lidarr: "Lidarr" };
 const ARR_CATEGORIES = new Set<string>(["radarr", "sonarr", "lidarr"]);
 
-/** A search that has found nothing for this long is worth a human's attention. */
 export const SEARCH_STALL_MS = 6 * 60 * 60 * 1000;
-/** An admin add with no search started after this long was probably forgotten. */
 export const UNSEARCHED_STALL_MS = 15 * 60 * 1000;
-/** qBittorrent reports "no ETA" as 100 days of seconds. */
 const NO_ETA = 8640000;
-/** A torrent must be quiet this long before "stalled" is called a stall rather than a blip. */
 const TORRENT_STALL_MS = 30 * 60 * 1000;
 const RECENT_UNMATCHED_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -108,11 +84,9 @@ export const libraryKey = (service: ArrFlavor, id: number) => `${service}:${id}`
 
 const pct = (fraction: number) => Math.max(0, Math.min(100, Math.round(fraction * 100)));
 
-/* ---------------------------------------------------------------- stalls */
 
 interface Stall { reason: string; fix: string; detail?: string }
 
-/** What the *arr said, turned into what it means. The raw text rides along as `detail`. */
 function explainImportFailure(item: ArrQueueItem, name: string): Stall {
   const raw = item.errorMessage ?? item.statusMessages[0] ?? item.trackedDownloadState ?? "";
   const text = [item.errorMessage, ...item.statusMessages].filter(Boolean).join(" ");
@@ -148,7 +122,6 @@ function explainImportFailure(item: ArrQueueItem, name: string): Stall {
   };
 }
 
-/** The first failing pipeline check that concerns this *arr (or the download client), most severe first. */
 function pipelineCause(service: ArrFlavor, checks: PipelineCheck[]): PipelineCheck | undefined {
   const mine = checks.filter((c) => !c.ok && c.severity === "error" && !!c.fix
     && (c.id.startsWith(`${service}-`) || c.id === "qb-reachable" || c.id === `qb-category-${service}`)
@@ -156,7 +129,6 @@ function pipelineCause(service: ArrFlavor, checks: PipelineCheck[]): PipelineChe
   return mine[0];
 }
 
-/** For members: the same fact with no paths, hostnames or tool names to act on. */
 const MEMBER_FIX = "Nothing for you to do. The admin can see why and sort it out.";
 
 function forViewer(stall: Stall, isAdmin: boolean, memberReason?: string): Stall {
@@ -164,7 +136,6 @@ function forViewer(stall: Stall, isAdmin: boolean, memberReason?: string): Stall
   return { reason: memberReason ?? stall.reason, fix: MEMBER_FIX };
 }
 
-/* ------------------------------------------------------------ queue group */
 
 interface Resolved {
   stage: FeedStage;
@@ -188,7 +159,6 @@ function resolveQueue(
   const etas = classified.map((c) => c.eta).filter((n): n is number => n != null);
   const etaSeconds = etas.length ? Math.max(...etas) : null;
 
-  // A stalled member of a group (one bad episode in a season pack) stalls the item.
   const stalled = classified.find((c) => c.stall);
   const downloading = classified.some((c) => c.stage === "downloading");
   const stage: FeedStage = stalled ? stalled.stage : downloading ? "downloading" : "importing";
@@ -214,7 +184,6 @@ function classifyQueueItem(
   const detail = item.errorMessage ?? item.statusMessages[0];
   const eta = torrent && torrent.progress < 1 && torrent.eta > 0 && torrent.eta < NO_ETA ? torrent.eta : null;
 
-  // Radarr/Sonarr/Lidarr gave up on it.
   if (state === "failed" || state === "failedpending") {
     return { stage: "downloading", eta, stall: {
       reason: `The download failed${detail ? "" : " and was not completed"}.`,
@@ -228,15 +197,11 @@ function classifyQueueItem(
     return { stage: "downloading", eta, stall };
   }
 
-  // Downloaded, waiting on or failing the import.
   if (needsManualImport(item)) {
     const base = explainImportFailure(item, name);
     return { stage: "importing", eta: null, stall: cause ? { ...base, reason: cause.detail, fix: cause.fix!, detail: base.detail } : base };
   }
   if (state === "importpending" || state === "importing" || state === "imported") {
-    // "Waiting to import" is measured from when the download FINISHED, not
-    // when it was grabbed: a two-hour download that completed a minute ago is
-    // not an hour stuck in import.
     const waitingSince = torrent?.completionOn && torrent.completionOn > 0 ? torrent.completionOn * 1000 : startedAt;
     const stuck = state === "importpending" && Number.isFinite(waitingSince) && input.now - waitingSince > STUCK_IMPORT_MS;
     if (!stuck) return { stage: "importing", eta: null };
@@ -246,7 +211,6 @@ function classifyQueueItem(
           fix: "Open Transfers: Needs attention says why, and Retry import asks the app to try again." } };
   }
 
-  // Still downloading: let the download client say if it is going nowhere.
   if (torrent) {
     const tstate = torrent.state;
     if (tstate === "error" || tstate === "missingFiles") {
@@ -259,9 +223,6 @@ function classifyQueueItem(
       return { stage: "downloading", eta, stall: { reason: "This download is paused.", fix: "Open Transfers and resume it." } };
     }
     if (tstate === "stalledDL") {
-      // "Not moving" is measured from the torrent's last activity, not from
-      // when it was added: a torrent that downloaded for hours and only went
-      // quiet a minute ago is not a stall.
       const lastMove = torrent.lastActivity && torrent.lastActivity > 0 ? torrent.lastActivity * 1000 : startedAt;
       if (Number.isFinite(lastMove) && input.now - lastMove > TORRENT_STALL_MS) {
         return { stage: "downloading", eta, stall: {
@@ -283,18 +244,15 @@ function classifyQueueItem(
   return { stage: "downloading", eta };
 }
 
-/* ------------------------------------------------------------------ build */
 
 export function buildFeed(input: FeedInput, viewer: Viewer): FeedItem[] {
   const { now } = input;
   const items = new Map<string, FeedItem>();
   const torrentByHash = new Map(input.torrents.map((t) => [t.hash.toLowerCase(), t]));
 
-  // 1. Requests, newest per title.
   const requests = new Map<string, FeedRequest>();
   for (const r of [...input.requests].sort((a, b) => a.at - b.at)) requests.set(libraryKey(r.service, r.id), r);
 
-  // 2. The *arr queue, grouped per library entry (a season pack is many records).
   const groups = new Map<string, ArrQueueItem[]>();
   for (const q of input.queue) {
     const key = q.libraryId != null ? libraryKey(q.service, q.libraryId) : `queue:${q.service}:${q.id}`;
@@ -302,7 +260,6 @@ export function buildFeed(input: FeedInput, viewer: Viewer): FeedItem[] {
   }
 
   const claimedHashes = new Set<string>();
-  // Book and audiobook requests (step 5) own the torrent and intake job they point at.
   const wanted = input.wanted.filter((w) => w.status !== "declined");
   for (const w of wanted) if (w.torrentHash) claimedHashes.add(w.torrentHash.toLowerCase());
   const wantedJobs = new Set(wanted.flatMap((w) => (w.jobId ? [w.jobId] : [])));
@@ -327,7 +284,6 @@ export function buildFeed(input: FeedInput, viewer: Viewer): FeedItem[] {
     });
   }
 
-  // 3. Requests that are not (or no longer) in a queue: searching, or already here.
   for (const [key, req] of requests) {
     if (items.has(key)) continue;
     const lib = input.library.get(key);
@@ -360,7 +316,6 @@ export function buildFeed(input: FeedInput, viewer: Viewer): FeedItem[] {
     });
   }
 
-  // 4. Admin-only extras: raw downloads and intake jobs the *arr know nothing about.
   if (viewer.isAdmin) {
     for (const t of input.torrents) {
       if (claimedHashes.has(t.hash.toLowerCase())) continue;
@@ -417,7 +372,6 @@ export function buildFeed(input: FeedInput, viewer: Viewer): FeedItem[] {
     }
   }
 
-  // 5. Book and audiobook requests: visible to their requester, and to the admin.
   for (const w of wanted) {
     const id = `wanted:${w.id}`;
     items.set(id, wantedItem(w, id, torrentByHash));
@@ -455,7 +409,6 @@ function wantedItem(w: FeedWanted, id: string, torrents: Map<string, QbTorrent>)
   };
 }
 
-/** The member-facing wording for a stall that carries no operational detail. */
 function memberStallReason(stage: FeedStage): string {
   switch (stage) {
     case "requested": return "This has not started yet.";
@@ -465,10 +418,8 @@ function memberStallReason(stage: FeedStage): string {
   }
 }
 
-/** Visibility, then ordering. The only place a member's view is decided. */
 function finish(all: FeedItem[], viewer: Viewer): FeedItem[] {
   const out = viewer.isAdmin ? all : all
-    // Their own requests in full; other people's only while they are in flight, as generic progress.
     .filter((i) => i.requestedBy === viewer.username || (i.source === "arr" && i.status !== "done"))
     .map((i): FeedItem => {
       const own = i.requestedBy === viewer.username;

@@ -2,23 +2,9 @@ import type Database from "better-sqlite3";
 import { getRaw, initDb } from "./index.js";
 import { loadEnv } from "../config/env.js";
 
-/**
- * Forward-only, versioned migrations.
- *
- * Each migration has a monotonically increasing `version`; applied versions are
- * recorded in `schema_migrations`. On startup we apply every migration whose
- * version has not yet been recorded, in order, each inside its own transaction.
- * This is safe to run repeatedly and — crucially — safe on already-deployed
- * databases: the baseline migration uses `IF NOT EXISTS`, so an existing v1 DB
- * with no `schema_migrations` row simply records version 1 without change, and
- * later migrations then apply on top. Schema evolution beyond the baseline
- * (ALTER TABLE, new indexes, backfills) is expressed as new numbered
- * migrations rather than by mutating the baseline DDL.
- */
 interface Migration {
   version: number;
   name: string;
-  /** Called inside a transaction; must be idempotent-safe for its version. */
   up(db: Database.Database): void;
 }
 
@@ -99,9 +85,6 @@ const MIGRATIONS: Migration[] = [
   {
     version: 2,
     name: "libraries_add_import_mode",
-    // Existing libraries keep the original copy-then-delete behaviour; "link" is
-    // opt-in per library so enabling it can never silently start (or stop)
-    // deleting a source directory that something else still depends on.
     up: (db) => {
       if (!hasColumn(db, "libraries", "import_mode")) {
         db.exec("ALTER TABLE libraries ADD COLUMN import_mode TEXT NOT NULL DEFAULT 'move'");
@@ -137,9 +120,6 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS wanted_external_idx ON wanted_items(external_id);
     `),
   },
-  // Future schema changes go here as new numbered migrations, e.g.:
-  // { version: 3, name: "jobs_add_started_at",
-  //   up: (db) => { if (!hasColumn(db, "jobs", "started_at")) db.exec("ALTER TABLE jobs ADD COLUMN started_at INTEGER"); } },
 ];
 
 function ensureMigrationsTable(db: Database.Database): void {
@@ -150,7 +130,6 @@ function ensureMigrationsTable(db: Database.Database): void {
   )`);
 }
 
-/** True if `table` has `column` — useful for writing idempotent ALTER migrations. */
 export function hasColumn(db: Database.Database, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
   return rows.some((r) => r.name === column);
@@ -177,7 +156,6 @@ export function runMigrations(): void {
   }
 }
 
-// Allow `npm run migrate` standalone.
 if (import.meta.url === `file://${process.argv[1]}`) {
   const env = loadEnv();
   initDb(env.TORHQ_DATA_DIR);

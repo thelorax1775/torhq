@@ -1,22 +1,6 @@
 import { httpJson, HttpError } from "./http.js";
 import type { AdapterConfig, HealthResult, ServiceAdapter } from "./types.js";
 
-/**
- * General web search — the "look it up on the open web" widget that sits next
- * to the torrent-index search. See `WebSearchExtra` in config/extra.ts for the
- * four providers. Google's HTML search page is never scraped: it blocks
- * server-side fetches and scraping it would violate Google's terms.
- *
- * Three of the providers answer here, on the server. The fourth, `widget`, does
- * not: it is Google's own embeddable Programmable Search Engine, which runs in
- * the browser. All this adapter does for it is hand the search-engine id to the
- * page — there is no request to make and therefore nothing that can fail
- * server-side, which is exactly why it needs no API key and has no quota.
- *
- * A configured provider that is missing credentials, rate-limited, or simply
- * down never fails the request: the adapter falls back to `link` behaviour and
- * reports why in `degraded`, so the widget is never dead.
- */
 export interface WebResult {
   title: string;
   url: string;
@@ -24,7 +8,6 @@ export interface WebResult {
   snippet?: string;
 }
 
-/** A one-click "search this term on <site>" URL handed to the browser. */
 export interface WebLink {
   label: string;
   url: string;
@@ -32,30 +15,18 @@ export interface WebLink {
 
 export interface WebSearchResponse {
   provider: "link" | "widget" | "google" | "searxng";
-  /** Inline results; always empty for the `link` and `widget` providers. */
   results: WebResult[];
-  /** Open-in-a-tab query URLs; always present so the widget is never useless. */
   links: WebLink[];
-  /**
-   * Google Programmable Search engine id, set only for the `widget` provider.
-   * The browser needs it to load Google's embed; it is public by design (it
-   * appears in the script URL of every site using PSE), so unlike the API key
-   * it is safe to send to the page.
-   */
   cx?: string;
-  /** Set when a configured provider failed and TorHQ fell back to links. */
   degraded?: string;
 }
 
 export type WebSearchProvider = WebSearchResponse["provider"];
 
-/** Always offered, needs no configuration, and is a link — not a scrape. */
 const GOOGLE_LINK_TEMPLATE = "https://www.google.com/search?q={q}";
 const GOOGLE_API_BASE = "https://www.googleapis.com";
-/** Google's free Programmable Search tier caps a page at 10 results. */
 const GOOGLE_PAGE_SIZE = 10;
 const SEARXNG_MAX_RESULTS = 20;
-/** Bound on user-supplied shortcuts, so a pasted file can't flood the UI. */
 const MAX_LINK_TEMPLATES = 12;
 const MAX_SNIPPET = 400;
 
@@ -73,8 +44,6 @@ export class WebSearchAdapter implements ServiceAdapter {
     this.provider = isProvider(extra.provider) ? extra.provider : "link";
     this.googleCx = str(extra.googleCx) ?? null;
     this.googleApiKey = str(extra.googleApiKey) ?? null;
-    // The SearXNG instance lives in `extra`, but fall back to the service's own
-    // baseUrl so a config that only filled the standard field still works.
     this.searxngUrl = str(extra.searxngUrl) ?? str(cfg.baseUrl) ?? null;
     this.linkTemplates = str(extra.linkTemplates) ?? null;
   }
@@ -84,15 +53,12 @@ export class WebSearchAdapter implements ServiceAdapter {
       return { healthy: true, detail: "link provider (no backend call)" };
     }
     if (this.provider === "widget") {
-      // Nothing to probe: the embed is fetched by the browser, not by TorHQ.
       return this.googleCx
         ? { healthy: true, detail: "Google Programmable Search widget configured (renders in the browser)" }
         : { healthy: false, detail: this.widgetConfigError()! };
     }
     if (this.provider === "google") {
       const missing = this.googleConfigError();
-      // Deliberately not probed: the free Programmable Search tier allows only
-      // 100 queries a day, and health is polled far more often than that.
       return missing
         ? { healthy: false, detail: missing }
         : { healthy: true, detail: "google Programmable Search configured (not probed — 100 queries/day quota)" };
@@ -107,16 +73,10 @@ export class WebSearchAdapter implements ServiceAdapter {
     }
   }
 
-  /**
-   * Search the open web. `links` is built first and returned whatever happens,
-   * so a provider outage degrades the widget instead of breaking it.
-   */
   async search(query: string): Promise<WebSearchResponse> {
     const links = buildLinks(query, this.linkTemplates);
     if (this.provider === "link") return { provider: "link", results: [], links };
 
-    // The widget renders client-side, so the query is not searched here at all;
-    // the response only carries what the page needs to mount Google's embed.
     if (this.provider === "widget") {
       const missing = this.widgetConfigError();
       return missing
@@ -135,7 +95,6 @@ export class WebSearchAdapter implements ServiceAdapter {
     }
   }
 
-  // --- providers -----------------------------------------------------------
 
   private widgetConfigError(): string | null {
     return this.googleCx ? null : "The Google search widget needs a search-engine id (cx)";
@@ -151,7 +110,6 @@ export class WebSearchAdapter implements ServiceAdapter {
     return this.searxngUrl ? null : "SearXNG URL is not set";
   }
 
-  /** Google Programmable Search JSON API — the supported, non-scraping path. */
   private async google(query: string): Promise<WebResult[]> {
     const res = await httpJson<{ items?: any[] }>(GOOGLE_API_BASE, "/customsearch/v1", {
       query: { key: this.googleApiKey!, cx: this.googleCx!, q: query, num: GOOGLE_PAGE_SIZE },
@@ -162,14 +120,12 @@ export class WebSearchAdapter implements ServiceAdapter {
       .filter((r): r is WebResult => r !== null);
   }
 
-  /** A self-hosted SearXNG instance's JSON API — no key, no quota. */
   private async searxng(query: string): Promise<WebResult[]> {
     const res = await httpJson<{ results?: any[] }>(this.searxngUrl!, "/search", {
       query: { q: query, format: "json" },
       timeoutMs: 10000,
     });
     if (!res || !Array.isArray(res.results)) {
-      // SearXNG ships with the JSON format disabled; say so instead of "no results".
       throw new Error("SearXNG did not return JSON — add `json` to search.formats in its settings.yml");
     }
     return res.results
@@ -179,14 +135,7 @@ export class WebSearchAdapter implements ServiceAdapter {
   }
 }
 
-// --- link building (pure, unit-testable without network) -------------------
 
-/**
- * Build the always-present "open this query on <site>" links: Google first,
- * then the user's own `Label|https://example.com/search?q={q}` lines. Templates
- * that aren't http(s) are dropped — these URLs are handed straight to the
- * browser, so a `javascript:` line must never survive.
- */
 export function buildLinks(query: string, templates?: string | null): WebLink[] {
   const q = encodeURIComponent(query.trim());
   const links: WebLink[] = [{ label: "Google", url: GOOGLE_LINK_TEMPLATE.replaceAll("{q}", q) }];
@@ -209,9 +158,7 @@ export function buildLinks(query: string, templates?: string | null): WebLink[] 
   return links;
 }
 
-// --- helpers ---------------------------------------------------------------
 
-/** Turn a provider hit into a result, or null when it has no usable link. */
 function toResult(title: unknown, url: unknown, displayUrl: unknown, snippet: unknown): WebResult | null {
   if (typeof url !== "string") return null;
   try {
@@ -228,7 +175,6 @@ function toResult(title: unknown, url: unknown, displayUrl: unknown, snippet: un
   }
 }
 
-/** Human-readable "why you're looking at links" line for the widget. */
 function degradedReason(provider: WebSearchProvider, err: Error): string {
   const label = provider === "searxng" ? "SearXNG" : "Google Programmable Search";
   if (err instanceof HttpError && (err.statusCode === 429 || err.statusCode === 403)) {

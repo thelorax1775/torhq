@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseNetworkMounts, listNetworkMounts } from "../server/src/lib/mounts.js";
 
-// Representative /proc/self/mountinfo: a mix of local and network filesystems.
 const MOUNTINFO = [
   "23 28 0:21 / /proc rw,nosuid,nodev,noexec - proc proc rw",
   "24 28 0:22 / /sys rw,nosuid - sysfs sysfs rw",

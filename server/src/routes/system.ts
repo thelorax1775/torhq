@@ -4,7 +4,6 @@ import { listJobs } from "../queue/queue.js";
 import type { AppContext } from "../lib/context.js";
 import { APP_VERSION } from "../lib/version.js";
 
-/** Liveness/readiness + optional Prometheus metrics. No auth (LAN-local). */
 export function systemRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get("/health", async () => ({ status: "ok", uptime: process.uptime(), version: APP_VERSION }));
 

@@ -13,7 +13,6 @@ const { GeminiAdapter, parseGuess, geminiMessage } = await import("../server/src
 
 const cfg = { baseUrl: "", secret: "TESTKEY" };
 
-/** A generateContent response carrying `obj` as the model's JSON answer. */
 const reply = (obj: unknown) => ({
   candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }],
 });
@@ -22,7 +21,6 @@ beforeEach(() => httpJson.mockReset());
 
 describe("GeminiAdapter wiring", () => {
   it("sends the key as a header, never in the URL", async () => {
-    // Query strings end up in logs and proxies; an API key must not.
     httpJson.mockResolvedValueOnce({ models: [] });
     await new GeminiAdapter(cfg).models().catch(() => {});
     const [, path, opts] = httpJson.mock.calls[0];
@@ -38,11 +36,8 @@ describe("GeminiAdapter wiring", () => {
   });
 
   it("uses the configured model, and a sane default without one", () => {
-    // The default is an ALIAS on purpose: a pinned version goes stale, and
-    // gemini-2.5-flash is already refused for new keys.
     expect(new GeminiAdapter(cfg).model).toBe("gemini-flash-latest");
     expect(new GeminiAdapter({ ...cfg, extra: { model: "gemini-3-pro" } }).model).toBe("gemini-3-pro");
-    // A blank field means "the default", not a request for a model named "".
     expect(new GeminiAdapter({ ...cfg, extra: { model: "   " } }).model).toBe("gemini-flash-latest");
   });
 
@@ -51,7 +46,6 @@ describe("GeminiAdapter wiring", () => {
     await new GeminiAdapter(cfg).identify("Dune.2021.1080p");
     const opts = httpJson.mock.calls[0][2];
     expect(opts.method).toBe("POST");
-    // Identification is not creative: the same name must give the same answer.
     expect(opts.body.generationConfig.temperature).toBe(0);
     expect(opts.body.generationConfig.responseMimeType).toBe("application/json");
     expect(opts.body.generationConfig.responseSchema).toBeDefined();
@@ -66,15 +60,13 @@ describe("GeminiAdapter.health", () => {
   });
 
   it("names a configured model the key cannot actually reach", async () => {
-    // Otherwise this is a cheerful "healthy" that 404s on the first real call.
     httpJson.mockResolvedValueOnce({
       models: [{ name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] }],
     });
     const h = await new GeminiAdapter({ ...cfg, extra: { model: "gemini-9-imaginary" } }).health();
     expect(h.healthy).toBe(false);
     expect(h.detail).toMatch(/not available to this key/);
-    expect(h.detail).toMatch(/gemini-2\.5-flash/); // and says what it could use
-    // Rejected from the list alone -- no point spending a call on it.
+    expect(h.detail).toMatch(/gemini-2\.5-flash/);
     expect(httpJson).toHaveBeenCalledTimes(1);
   });
 
@@ -89,14 +81,10 @@ describe("GeminiAdapter.health", () => {
     expect(h.healthy).toBe(true);
     expect(h.version).toBe("gemini-flash-latest");
     expect(h.detail).toMatch(/answered/);
-    // Listing alone is not the check: it must have made the real call too.
     expect(httpJson).toHaveBeenCalledTimes(2);
   });
 
   it("is UNHEALTHY when the model is listed but refuses the call", async () => {
-    // The live failure this check exists for: gemini-2.5-flash appears in
-    // ListModels and answers generateContent with "no longer available to new
-    // users". Reporting that as healthy is worse than reporting nothing.
     const { HttpError } = await import("../server/src/adapters/http.js");
     httpJson
       .mockResolvedValueOnce({ models: [{ name: "models/gemini-flash-latest" }] })
@@ -110,9 +98,6 @@ describe("GeminiAdapter.health", () => {
   });
 
   it("ignores models that cannot answer a generateContent call", async () => {
-    // An embedding model is not a usable model here, so a key that can reach
-    // only those has none — and says so, rather than naming an alternative it
-    // does not in fact have.
     httpJson.mockResolvedValueOnce({
       models: [{ name: "models/text-embedding-004", supportedGenerationMethods: ["embedContent"] }],
     });
@@ -122,8 +107,6 @@ describe("GeminiAdapter.health", () => {
   });
 
   it("counts a model that does not declare its methods as usable", async () => {
-    // Older list responses omit supportedGenerationMethods; treating that as
-    // "unusable" would report a working key as broken.
     httpJson
       .mockResolvedValueOnce({ models: [{ name: "models/gemini-flash-latest" }] })
       .mockResolvedValueOnce(reply({ kind: "movie", title: "Probe", confidence: 0.9 }));
@@ -138,7 +121,6 @@ describe("parseGuess — the model's answer is validated, not trusted", () => {
   });
 
   it("treats an honest 'unknown' as no answer", () => {
-    // A refusal is useful. Converting it into a guess would not be.
     expect(parseGuess(reply({ kind: "unknown", title: "something", confidence: 0.9 }))).toBeNull();
   });
 
@@ -178,8 +160,6 @@ describe("geminiMessage — Google's reason survives a truncated body", () => {
   });
 
   it("still recovers the message when the body was cut mid-JSON", async () => {
-    // The live failure: httpJson truncates, JSON.parse then fails, and the only
-    // useful part of the response was being discarded in favour of "HTTP 429".
     const { HttpError } = await import("../server/src/adapters/http.js");
     const truncated =
       '{"error":{"code":429,"message":"You exceeded your current quota. Please migrate to Gemini 3.","status":"RESOURCE_EXHAU';
@@ -198,9 +178,6 @@ describe("parseGuess — thinking models put the answer after their reasoning", 
   const guess = { kind: "movie", title: "Amelie", year: 2001, confidence: 0.9 };
 
   it("skips a thought part and reads the real answer", () => {
-    // Gemini 3.x emits reasoning parts alongside the result. Reading parts[0]
-    // got the reasoning, failed to parse it, and reported "could not identify"
-    // for a release the model had in fact identified.
     const res = { candidates: [{ content: { parts: [
       { text: "The user gave a French film title...", thought: true },
       { text: JSON.stringify(guess) },
