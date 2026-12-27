@@ -607,11 +607,13 @@ and records the calls it receives.
 
 `scripts/ui-screenshots.mjs` is a manual smoke check, not part of CI. After
 `npm run build` it starts the built app on a random port against a temp data dir
-and throwaway master key, seeds an admin and a member, signs in as each in
+and throwaway master key, seeds an admin and a member with the two passwords you pass in the environment (8+ characters, any value), signs in as each in
 headless Chromium, and saves a PNG of every routed page at 1280px and 390px:
 
 ```bash
-CHROMIUM_PATH=/path/to/chrome node scripts/ui-screenshots.mjs ./screenshots
+CHROMIUM_PATH=/path/to/chrome \
+TORHQ_SHOT_ADMIN_PASSWORD='<password>' TORHQ_SHOT_MEMBER_PASSWORD='<password>' \
+node scripts/ui-screenshots.mjs ./screenshots
 # files: screenshots/{admin,member}/<page>-{1280,390}.png
 ```
 
