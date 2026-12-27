@@ -13,12 +13,12 @@ JAR=/tmp/torhq.cookies
 # First run only: create the admin account.
 curl -s -c $JAR -X POST $BASE/api/auth/register \
   -H 'content-type: application/json' \
-  -d '{"username":"admin","password":"supersecret1"}'
+  -d '{"username":"admin","password":"<password>"}'
 
 # Subsequent logins:
 CSRF=$(curl -s -c $JAR -X POST $BASE/api/auth/login \
   -H 'content-type: application/json' \
-  -d '{"username":"admin","password":"supersecret1"}' | jq -r .csrfToken)
+  -d '{"username":"admin","password":"<password>"}' | jq -r .csrfToken)
 echo "CSRF=$CSRF"
 ```
 

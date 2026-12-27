@@ -24,8 +24,14 @@ const PAGES = [
   ["/settings", "settings", true], ["/users", "users", true], ["/does-not-exist", "not-found"],
 ];
 const VIEWPORTS = [[1280, 800], [390, 844]];
-const ADMIN = { username: "admin", password: "admin-password-1" };
-const MEMBER = { username: "member", password: "member-password-1" };
+const adminPassword = process.env.TORHQ_SHOT_ADMIN_PASSWORD;
+const memberPassword = process.env.TORHQ_SHOT_MEMBER_PASSWORD;
+if (!adminPassword || !memberPassword) {
+  console.error("Set TORHQ_SHOT_ADMIN_PASSWORD and TORHQ_SHOT_MEMBER_PASSWORD (8+ characters each) for the throwaway test server.");
+  process.exit(2);
+}
+const ADMIN = { username: "admin", password: adminPassword };
+const MEMBER = { username: "member", password: memberPassword };
 
 const freePort = () => new Promise((res, rej) => {
   const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); });
